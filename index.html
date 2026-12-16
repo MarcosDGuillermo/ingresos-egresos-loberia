@@ -1390,7 +1390,7 @@ async function cargarDatos(mostrarError = true, liviano = false){
     // Las listas maestras solo se pisan si vinieron en la respuesta
     // (en modo liviano no vienen y se conservan las que ya estaban).
     if(data.transportes) TRANSPORTES = data.transportes.map(t => ({
-      chofer: campo(t, "NombreChofer"),
+      chofer: String(campo(t, "NombreChofer")),
       cuitChofer: campo(t, "CUITChofer"),
       nombreTransporte: campo(t, "NombreTransporte"),
       cuitTransporte: campo(t, "CUITTransporte"),
@@ -1401,8 +1401,8 @@ async function cargarDatos(mostrarError = true, liviano = false){
     }));
 
     if(data.clientes) CLIENTES = data.clientes.map(c => ({
-      cliente: campo(c, "Cliente", "Clientes"),
-      campo: campo(c, "Campo"),
+      cliente: String(campo(c, "Cliente", "Clientes")),
+      campo: String(campo(c, "Campo")),
       km: campo(c, "Km"),
     })).filter(x => x.cliente);
 
@@ -1413,7 +1413,7 @@ async function cargarDatos(mostrarError = true, liviano = false){
       cliente: campo(i, "Cliente"),
       campo: campo(i, "Campo"),
       cereal: campo(i, "Cereal"),
-      chofer: campo(i, "Chofer") || "—",
+      chofer: String(campo(i, "Chofer") || "—"),
       dominio: campo(i, "Dominio") || "—",
       planta: campo(i, "Planta"),
       estado: Number(campo(i, "Estado")) || 0,
@@ -1452,7 +1452,7 @@ async function cargarDatos(mostrarError = true, liviano = false){
       destino: campo(eg, "Destino"),
       origen: campo(eg, "Origen"),
       planta: campo(eg, "Planta"),
-      chofer: campo(eg, "Chofer") || "—",
+      chofer: String(campo(eg, "Chofer") || "—"),
       dominio: campo(eg, "Dominio") || "—",
       estado: Number(campo(eg, "Estado")) || 0,
       horaArribo: campo(eg, "HoraArribo"),

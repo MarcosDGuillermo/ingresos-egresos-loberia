@@ -1656,9 +1656,20 @@ function init(){
   cargarDatos();
   // Refresco periódico liviano. Si hay una acción viajando al Sheet se saltea
   // el turno: traer el estado viejo pisaría el cambio que ya está en pantalla.
+  // El refresco liviano no trae las listas maestras (choferes, clientes...).
+  // Cada 5 refrescos, y al volver a la app, se baja todo para ver lo que
+  // se haya cargado desde otro equipo.
+  let refrescos = 0;
   setInterval(() => {
-    if(operacionesPendientes === 0) cargarDatos(false, true);
+    if(operacionesPendientes === 0 && !cargando){
+      refrescos++;
+      cargarDatos(false, refrescos % 5 !== 0);
+    }
   }, REFRESCO_MS);
+
+  document.addEventListener("visibilitychange", () => {
+    if(!document.hidden && operacionesPendientes === 0 && !cargando) cargarDatos(false);
+  });
 }
 
 function toggleSoloPurgados(){
@@ -3623,6 +3634,11 @@ async function guardarEgresoModal(){
     }
     closeEgresoModal();
     await cargarDatos(true, true);
+    // Si el chofer es nuevo, baja las listas maestras sin frenar el guardado
+    const nombreChofer = datos.chofer.trim().toLowerCase();
+    if(nombreChofer && !TRANSPORTES.some(t => String(t.chofer).toLowerCase() === nombreChofer)){
+      cargarDatos(false);
+    }
   }catch(err){
     alert("No se pudo guardar: " + err.message);
   }finally{

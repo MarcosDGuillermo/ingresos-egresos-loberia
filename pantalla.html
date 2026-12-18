@@ -33,7 +33,7 @@
     font-family:'Inter', system-ui, sans-serif;
     -webkit-font-smoothing:antialiased;
     display:flex; flex-direction:column; overflow:hidden;
-    font-size:clamp(13px, 1.05vw, 22px);
+    font-size:clamp(14px, 1.3vw, 28px);
   }
   .mono{ font-family:'JetBrains Mono', monospace; }
 
@@ -74,10 +74,8 @@
   /* ---------- Tablero ---------- */
   main{
     flex:1; min-height:0; display:grid; gap:.8em; padding:0 1.2em 1em;
-    grid-template-columns: 3fr 2fr;
-    grid-template-rows: 1fr 1fr;
+    grid-template-columns: 1fr;
   }
-  .bloque.ancho{ grid-column: 1 / -1; }
   .bloque{ display:flex; flex-direction:column; min-height:0; }
   .bloque h2{
     margin:0 0 .4em; font-family:'Space Grotesk', sans-serif; font-size:1.15em;
@@ -118,19 +116,11 @@
   .chip{ display:inline-block; border-radius:4px; padding:0 .35em; font-size:.85em; font-weight:600; }
   .flag{ color:var(--rust); font-weight:700; }
 
-  /* Cupos */
-  .cupo-grupo{ margin-bottom:.3em; }
-  .cupo-grupo-h{ font-weight:700; padding:.2em .5em; border-radius:6px; display:inline-block; margin-bottom:.3em; }
-  .cupo{ background:var(--panel-2); border-radius:8px; padding:.4em .6em; line-height:1.3; margin-bottom:.35em; }
-  .cupo .cli{ font-weight:600; }
-  .cupo .det{ color:var(--ink-soft); font-size:.85em; }
-  .dia-h{ color:var(--gold); font-weight:700; margin:.4em 0 .2em; font-size:.95em; }
 
   /* En pantallas chicas (celular) se apila todo y se puede scrollear */
   @media (max-width: 1000px){
     body{ overflow:auto; height:auto; }
-    main{ grid-template-columns:1fr; grid-template-rows:none; }
-    .cols.c4, .cols.c3{ grid-template-columns:1fr 1fr; }
+    .cols.c3{ grid-template-columns:1fr; }
     .col{ max-height:none; }
     .col-b{ overflow:visible; }
   }
@@ -142,7 +132,7 @@
   <div class="brand">
     <img src="icons/icon-192.png" alt="" onerror="this.style.display='none'">
     <span class="t">Tablero en vivo</span>
-    <span class="s">Cereales Lobería · solo vista</span>
+    <span class="s">Cereales Lobería</span>
   </div>
   <div class="plantas" id="plantas"></div>
   <div class="reloj">
@@ -155,17 +145,9 @@
 <div class="totales" id="totales"></div>
 
 <main>
-  <section class="bloque ancho">
-    <h2>📥 Ingresos · descarga</h2>
-    <div class="cols c4" id="colsIngresos"></div>
-  </section>
   <section class="bloque">
-    <h2>📤 Egresos · carga</h2>
-    <div class="cols c3" id="colsEgresos"></div>
-  </section>
-  <section class="bloque">
-    <h2>📋 Cupos pendientes</h2>
-    <div class="cols c1" id="colsCupos"></div>
+    <h2>📥 Orden de descarga</h2>
+    <div class="cols c3" id="colsIngresos"></div>
   </section>
 </main>
 
@@ -174,12 +156,6 @@
 const API_URL = "https://script.google.com/macros/s/AKfycbzrtiBGBbMyvUY3vdTm4cFs_RYk9bdktFdfP9gU_NcwlMFSs7PgwCYaw4LEe6naN2Mf/exec";
 const REFRESCO_MS = 20000;
 
-const STAGES = ["Anunciado", "Arribo", "Calado", "Descargando", "Finalizado"];
-const EMOJI_POR_ETAPA = ["🚛", "📍", "🧪", "🚚💨", "✅"];
-const COLOR_ING = ["var(--steel)", "var(--amber)", "var(--violet)", "var(--rust)"];
-const STAGES_EGRESO = ["Anunciado", "Arribo", "Cargando", "Finalizado"];
-const EMOJI_POR_ETAPA_EGRESO = ["🚛", "📍", "🚚💨", "✅"];
-const COLOR_EGR = ["var(--steel)", "var(--amber)", "var(--rust)"];
 
 const CEREALES = {
   "Trigo":             { emoji:"🌾", color:"#8A6A1E", bg:"#F3E2BC" },
@@ -192,14 +168,13 @@ const CEREALES = {
 function estiloCereal(nombre){
   return CEREALES[nombre] || { emoji:"🌿", color:"#625C50", bg:"#E9E5DA" };
 }
-const PRIORIDAD_RANK = { "Alta":0, "Media":1, "Baja":2 };
 
 // La planta elegida se guarda en la URL (?planta=Mónaco) y en el navegador,
 // así la compu de la planta arranca siempre mostrando la suya.
 const params = new URLSearchParams(location.search);
 let plantaFiltro = params.get("planta") || localStorage.getItem("pantallaPlanta") || "Todas";
 
-let ingresos = [], egresos = [], cupos = [];
+let ingresos = [];
 let ultimaOk = null;
 
 function campo(obj, ...posibles){
@@ -235,7 +210,7 @@ function hhmm(h){ return h ? String(h).slice(0,5) : ""; }
 /* ---------- Carga de datos ---------- */
 async function cargarDatos(){
   try{
-    // Modo liviano: solo ingresos/egresos/cupos (gasta menos datos del celular)
+    // Modo liviano: sin listas maestras (gasta menos datos del celular)
     const res = await fetch(API_URL + "?solo=movimientos", { cache:"no-store" });
     if(!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
@@ -253,37 +228,7 @@ async function cargarDatos(){
       horaArribo: campo(i, "HoraArribo"),
       horaCalado: campo(i, "HoraCalado"),
       horaFin: campo(i, "HoraFin"),
-      parcial: verdadero(campo(i, "Parcial")),
-      humedad: campo(i, "Humedad"),
       orden: campo(i, "Orden"),
-      sinCartaPorte: verdadero(campo(i, "SinCartaPorte")),
-    }));
-
-    cupos = (data.cupos || []).map(c => ({
-      codigoCupo: campo(c, "CodigoCupo", "Código Cupo"),
-      fecha: campo(c, "Fecha"),
-      dia: campo(c, "Dia", "Día"),
-      cereal: campo(c, "Cereal"),
-      cliente: campo(c, "Cliente/Cereales", "Cliente"),
-      corredor: campo(c, "Corredor"),
-      destino: campo(c, "Destino"),
-      prioridad: campo(c, "Prioridad"),
-    })).filter(c => c.codigoCupo);
-
-    egresos = (data.egresos || []).map(eg => ({
-      fecha: campo(eg, "Fecha"),
-      fechaFin: campo(eg, "FechaFin"),
-      codigoCupo: campo(eg, "CodigoCupo", "Código Cupo"),
-      cliente: campo(eg, "Cliente"),
-      cereal: campo(eg, "Cereal"),
-      corredor: campo(eg, "Corredor"),
-      destino: campo(eg, "Destino"),
-      planta: campo(eg, "Planta"),
-      chofer: String(campo(eg, "Chofer") || "—"),
-      dominio: campo(eg, "Dominio") || "—",
-      estado: Number(campo(eg, "Estado")) || 0,
-      horaArribo: campo(eg, "HoraArribo"),
-      horaCargando: campo(eg, "HoraCargando"),
     }));
 
     ultimaOk = new Date();
@@ -306,9 +251,7 @@ function render(){
 
   renderPlantas();
 
-  const enPlanta = x => plantaFiltro === "Todas" || x.planta === plantaFiltro;
-  const ing = ingresos.filter(enPlanta);
-  const egr = egresos.filter(enPlanta);
+  const ing = ingresos.filter(i => plantaFiltro === "Todas" || i.planta === plantaFiltro);
 
   // Mismo orden que la app: orden manual si existe, si no por hora de arribo
   // (en Descargando, por la hora de Calado).
@@ -325,46 +268,25 @@ function render(){
     return ah.localeCompare(bh);
   };
 
-  // Número de cola: los que ya arribaron y siguen en proceso, en el orden de la fila
-  const cola = ing.filter(i => i.estado >= 1 && i.estado < 4 && i.horaArribo)
-    .sort((a, b) => (b.estado - a.estado) || ordenarIng(a, b));
-  cola.forEach((i, n) => i.queueNum = n + 1);
-  ing.forEach(i => { if(!cola.includes(i)) i.queueNum = null; });
+  // Esta pantalla la ven los clientes: solo Anunciados, Calados y Descargando,
+  // numerados en orden dentro de cada columna. Sin humedad ni datos internos.
+  const columnas = [
+    { etapa:0, titulo:"🚛 Anunciados",  color:"var(--steel)"  },
+    { etapa:2, titulo:"🧪 Calados",     color:"var(--violet)" },
+    { etapa:3, titulo:"🚚💨 Descargando", color:"var(--rust)"   },
+  ];
 
-  const ingFinHoy = ing.filter(i => i.estado === 4 && esHoy(i.fechaFin || i.fecha)).length;
-  const egrFinHoy = egr.filter(e => e.estado === 3 && esHoy(e.fechaFin || e.fecha)).length;
-
-  const asignados = new Set(egresos.map(e => e.codigoCupo).filter(Boolean));
-  const cuposPend = cupos.filter(c => !asignados.has(c.codigoCupo));
-  const cuposHoy = cuposPend.filter(c => esHoy(c.fecha)).length;
-
+  const finHoy = ing.filter(i => i.estado === 4 && esHoy(i.fechaFin || i.fecha)).length;
   document.getElementById("totales").innerHTML = [
-    ["Anunciados", ing.filter(i => i.estado === 0).length + egr.filter(e => e.estado === 0).length],
-    ["En planta (descarga)", ing.filter(i => i.estado >= 1 && i.estado < 4).length],
-    ["En planta (carga)", egr.filter(e => e.estado >= 1 && e.estado < 3).length],
-    ["Descargados hoy", ingFinHoy],
-    ["Cargados hoy", egrFinHoy],
-    ["Cupos de hoy sin camión", cuposHoy],
+    ...columnas.map(c => [c.titulo, ing.filter(i => i.estado === c.etapa).length]),
+    ["✅ Descargados hoy", finHoy],
   ].map(([t, n]) => `<div class="tot"><b>${n}</b><span>${t}</span></div>`).join("");
 
-  // ---- Ingresos: una columna por etapa (sin Finalizado) ----
-  document.getElementById("colsIngresos").innerHTML = [0,1,2,3].map(etapa => {
-    const lista = ing.filter(i => i.estado === etapa).sort(ordenarIng);
-    return columnaHTML(`${EMOJI_POR_ETAPA[etapa]} ${etapa === 0 ? "Anunciados" : etapa === 1 ? "Arribados" : etapa === 2 ? "Calados" : "Descargando"}`,
-      COLOR_ING[etapa], lista.length, lista.map(i => cardIngresoHTML(i, COLOR_ING[etapa])).join(""));
+  document.getElementById("colsIngresos").innerHTML = columnas.map(c => {
+    const lista = ing.filter(i => i.estado === c.etapa).sort(ordenarIng);
+    return columnaHTML(c.titulo, c.color, lista.length,
+      lista.map((i, n) => cardIngresoHTML(i, c.color, n + 1)).join(""));
   }).join("");
-
-  // ---- Egresos: una columna por etapa (sin Finalizado) ----
-  document.getElementById("colsEgresos").innerHTML = [0,1,2].map(etapa => {
-    const lista = egr.filter(e => e.estado === etapa)
-      .sort((a, b) => String(a.horaCargando || a.horaArribo || "~").localeCompare(String(b.horaCargando || b.horaArribo || "~")));
-    return columnaHTML(`${EMOJI_POR_ETAPA_EGRESO[etapa]} ${etapa === 0 ? "Anunciados" : etapa === 1 ? "Arribados" : "Cargando"}`,
-      COLOR_EGR[etapa], lista.length, lista.map(e => cardEgresoHTML(e, COLOR_EGR[etapa])).join(""));
-  }).join("");
-
-  // ---- Cupos pendientes (todos, agrupados por día y cereal) ----
-  document.getElementById("colsCupos").innerHTML =
-    columnaHTML("Sin camión asignado", "var(--gold)", cuposPend.length, cuposHTML(cuposPend));
 
   activarAutoScroll();
 }
@@ -382,62 +304,18 @@ function cerealChip(nombre){
   return `<span class="chip" style="background:${c.bg};color:${c.color}">${c.emoji} ${esc(nombre)}</span>`;
 }
 
-function cardIngresoHTML(i, color){
+function cardIngresoHTML(i, color, puesto){
   const hora = i.estado >= 3 ? hhmm(i.horaCalado) : hhmm(i.horaArribo);
-  const extras = [];
-  if(i.estado >= 2 && i.humedad) extras.push(`💧 ${esc(i.humedad)}%`);
-  if(i.parcial) extras.push("Parcial");
-  if(i.sinCartaPorte) extras.push(`<span class="flag">⚠️ Sin CP</span>`);
-  if(plantaFiltro === "Todas" && i.planta) extras.push(esc(i.planta));
+  const planta = plantaFiltro === "Todas" && i.planta ? " · " + esc(i.planta) : "";
   return `<div class="card" style="--c:${color}">
-    <div class="l1"><span class="cli">${i.queueNum ? `<span class="num">#${i.queueNum}</span>` : ""}${esc(i.cliente || "—")}</span><span class="hr">${hora}</span></div>
+    <div class="l1"><span class="cli"><span class="num">${puesto}</span>${esc(i.cliente || "—")}</span><span class="hr">${hora}</span></div>
     <div class="l2">${cerealChip(i.cereal)} ${esc(i.campo)}</div>
-    <div class="l3">${esc(i.chofer)} · <span class="mono">${esc(i.dominio)}</span>${extras.length ? " · " + extras.join(" · ") : ""}</div>
+    <div class="l3">${esc(i.chofer)} · <span class="mono">${esc(i.dominio)}</span>${planta}</div>
   </div>`;
-}
-
-function cardEgresoHTML(e, color){
-  const hora = e.estado >= 2 ? hhmm(e.horaCargando) : hhmm(e.horaArribo);
-  const ruta = [e.corredor, e.destino].filter(Boolean).map(esc).join(" → ");
-  return `<div class="card" style="--c:${color}">
-    <div class="l1"><span class="cli">${esc(e.cliente || "—")}</span><span class="hr">${hora}</span></div>
-    <div class="l2">${cerealChip(e.cereal)} ${ruta}</div>
-    <div class="l3">${esc(e.chofer)} · <span class="mono">${esc(e.dominio)}</span>${plantaFiltro === "Todas" && e.planta ? " · " + esc(e.planta) : ""}</div>
-  </div>`;
-}
-
-function cuposHTML(lista){
-  if(!lista.length) return "";
-  const porDia = {};
-  lista.forEach(c => { const d = c.dia || c.fecha || "Sin fecha"; (porDia[d] = porDia[d] || []).push(c); });
-  const dias = Object.keys(porDia).sort((a, b) => {
-    const fa = parseFechaDDMMYYYY(porDia[a][0].fecha), fb = parseFechaDDMMYYYY(porDia[b][0].fecha);
-    if(!fa && !fb) return 0; if(!fa) return 1; if(!fb) return -1;
-    return fa - fb;
-  });
-  let html = "";
-  dias.forEach(dia => {
-    html += `<div class="dia-h">${esHoy(porDia[dia][0].fecha) ? "HOY · " : ""}${esc(dia)} (${porDia[dia].length})</div>`;
-    const porCereal = {};
-    porDia[dia].forEach(c => { const k = c.cereal || "Sin cereal"; (porCereal[k] = porCereal[k] || []).push(c); });
-    Object.keys(porCereal).forEach(cer => {
-      const s = estiloCereal(cer);
-      html += `<div class="cupo-grupo"><div class="cupo-grupo-h" style="background:${s.bg};color:${s.color}">${s.emoji} ${esc(cer)} · ${porCereal[cer].length}</div>`;
-      porCereal[cer]
-        .sort((a, b) => (PRIORIDAD_RANK[a.prioridad] ?? 3) - (PRIORIDAD_RANK[b.prioridad] ?? 3))
-        .forEach(c => {
-          const flag = c.prioridad && PRIORIDAD_RANK[c.prioridad] !== undefined ? `🚩 ${esc(c.prioridad)} · ` : "";
-          html += `<div class="cupo"><div class="cli">${esc(c.cliente || "—")}</div>
-            <div class="det">${flag}${esc(c.corredor || "—")} → ${esc(c.destino || "—")}</div></div>`;
-        });
-      html += `</div>`;
-    });
-  });
-  return html;
 }
 
 function renderPlantas(){
-  const nombres = [...new Set([...ingresos, ...egresos].map(x => x.planta).filter(Boolean))].sort();
+  const nombres = [...new Set(ingresos.map(x => x.planta).filter(Boolean))].sort();
   if(plantaFiltro !== "Todas" && !nombres.includes(plantaFiltro)) nombres.push(plantaFiltro);
   const cont = document.getElementById("plantas");
   cont.innerHTML = ["Todas", ...nombres].map(p =>

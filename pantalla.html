@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pantalla · Cereales Lobería</title>
+<meta name="theme-color" content="#201D18">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  /* Pantalla de SOLO VISTA para un monitor/TV en planta.
+     No tiene botones para cargar ni modificar nada: solo lee el Sheet
+     cada 20 segundos y muestra cómo está todo. */
+  :root{
+    --bg: #17150F;
+    --panel: #221F18;
+    --panel-2: #2B2820;
+    --ink: #F3F0E9;
+    --ink-soft: #A9A293;
+    --line: #3A362C;
+    --gold: #D9A646;
+    --steel: #6FA3AE;
+    --amber: #E3A93B;
+    --violet: #A98BD0;
+    --rust: #E07A55;
+    --green: #74B274;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; height:100%; }
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:'Inter', system-ui, sans-serif;
+    -webkit-font-smoothing:antialiased;
+    display:flex; flex-direction:column; overflow:hidden;
+    font-size:clamp(13px, 1.05vw, 22px);
+  }
+  .mono{ font-family:'JetBrains Mono', monospace; }
+
+  /* ---------- Barra superior ---------- */
+  header{
+    display:flex; align-items:center; justify-content:space-between; gap:16px;
+    padding:.6em 1.2em; border-bottom:1px solid var(--line); flex-wrap:wrap;
+  }
+  .brand{ display:flex; align-items:center; gap:.7em; }
+  .brand img{ height:2.4em; width:2.4em; border-radius:8px; object-fit:cover; }
+  .brand .t{ font-family:'Space Grotesk', sans-serif; font-weight:700; font-size:1.5em; }
+  .brand .s{ color:var(--ink-soft); font-size:.95em; }
+  .plantas{ display:flex; gap:.4em; flex-wrap:wrap; }
+  .plantas button{
+    background:transparent; color:var(--ink-soft); border:1px solid var(--line);
+    border-radius:999px; padding:.3em .9em; font:inherit; font-size:.9em; cursor:pointer;
+  }
+  .plantas button.active{ background:var(--gold); color:#201D18; border-color:var(--gold); font-weight:600; }
+  .reloj{ display:flex; align-items:center; gap:1em; }
+  .reloj .hora{ font-family:'JetBrains Mono', monospace; font-size:1.9em; font-weight:600; }
+  .reloj .fecha{ color:var(--ink-soft); font-size:.9em; text-align:right; line-height:1.3; }
+  .estado{ font-size:.8em; color:var(--ink-soft); }
+  .estado.error{ color:var(--rust); font-weight:600; }
+  .btn-full{
+    background:transparent; color:var(--ink-soft); border:1px solid var(--line);
+    border-radius:8px; padding:.35em .6em; font:inherit; cursor:pointer;
+  }
+
+  /* ---------- Totales ---------- */
+  .totales{ display:flex; gap:.6em; padding:.6em 1.2em; flex-wrap:wrap; }
+  .tot{
+    background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    padding:.35em .9em; display:flex; align-items:baseline; gap:.5em;
+  }
+  .tot b{ font-family:'Space Grotesk', sans-serif; font-size:1.6em; }
+  .tot span{ color:var(--ink-soft); font-size:.9em; }
+
+  /* ---------- Tablero ---------- */
+  main{
+    flex:1; min-height:0; display:grid; gap:.8em; padding:0 1.2em 1em;
+    grid-template-columns: 3fr 2fr;
+    grid-template-rows: 1fr 1fr;
+  }
+  .bloque.ancho{ grid-column: 1 / -1; }
+  .bloque{ display:flex; flex-direction:column; min-height:0; }
+  .bloque h2{
+    margin:0 0 .4em; font-family:'Space Grotesk', sans-serif; font-size:1.15em;
+    letter-spacing:.03em; text-transform:uppercase; color:var(--gold);
+  }
+  .cols{ flex:1; min-height:0; display:grid; gap:.6em; }
+  .cols.c4{ grid-template-columns:repeat(4, 1fr); }
+  .cols.c3{ grid-template-columns:repeat(3, 1fr); }
+  .cols.c1{ grid-template-columns:1fr; }
+  .col{
+    background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    display:flex; flex-direction:column; min-height:0; overflow:hidden;
+  }
+  .col-h{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:.5em .7em; border-bottom:3px solid var(--c); font-weight:700; white-space:nowrap; gap:.5em;
+  }
+  .col-h .n{
+    background:var(--c); color:#17150F; border-radius:999px; min-width:1.8em;
+    text-align:center; padding:0 .5em; font-family:'Space Grotesk', sans-serif; font-size:1.1em;
+  }
+  .col-b{ flex:1; min-height:0; overflow:hidden; position:relative; }
+  .scroller{ padding:.5em; display:flex; flex-direction:column; gap:.45em; }
+  .vacio{ color:var(--ink-soft); text-align:center; padding:1.5em .5em; font-size:.9em; }
+
+  .card{
+    background:var(--panel-2); border-radius:8px; padding:.45em .6em;
+    border-left:4px solid var(--c); line-height:1.3;
+  }
+  .card .l1{ display:flex; justify-content:space-between; gap:.4em; align-items:baseline; }
+  .card .cli{ font-weight:700; }
+  .card .hr{ font-family:'JetBrains Mono', monospace; color:var(--ink-soft); font-size:.85em; white-space:nowrap; }
+  .card .l2, .card .l3{ color:var(--ink-soft); font-size:.85em; }
+  .card .num{
+    display:inline-block; background:var(--ink); color:#17150F; border-radius:4px;
+    font-family:'JetBrains Mono', monospace; font-size:.8em; padding:0 .35em; margin-right:.3em;
+  }
+  .chip{ display:inline-block; border-radius:4px; padding:0 .35em; font-size:.85em; font-weight:600; }
+  .flag{ color:var(--rust); font-weight:700; }
+
+  /* Cupos */
+  .cupo-grupo{ margin-bottom:.3em; }
+  .cupo-grupo-h{ font-weight:700; padding:.2em .5em; border-radius:6px; display:inline-block; margin-bottom:.3em; }
+  .cupo{ background:var(--panel-2); border-radius:8px; padding:.4em .6em; line-height:1.3; margin-bottom:.35em; }
+  .cupo .cli{ font-weight:600; }
+  .cupo .det{ color:var(--ink-soft); font-size:.85em; }
+  .dia-h{ color:var(--gold); font-weight:700; margin:.4em 0 .2em; font-size:.95em; }
+
+  /* En pantallas chicas (celular) se apila todo y se puede scrollear */
+  @media (max-width: 1000px){
+    body{ overflow:auto; height:auto; }
+    main{ grid-template-columns:1fr; grid-template-rows:none; }
+    .cols.c4, .cols.c3{ grid-template-columns:1fr 1fr; }
+    .col{ max-height:none; }
+    .col-b{ overflow:visible; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <img src="icons/icon-192.png" alt="" onerror="this.style.display='none'">
+    <span class="t">Tablero en vivo</span>
+    <span class="s">Cereales Lobería · solo vista</span>
+  </div>
+  <div class="plantas" id="plantas"></div>
+  <div class="reloj">
+    <div class="fecha"><div id="fecha"></div><div class="estado" id="estado">Conectando…</div></div>
+    <div class="hora" id="hora">--:--</div>
+    <button class="btn-full" onclick="pantallaCompleta()" title="Pantalla completa">⛶</button>
+  </div>
+</header>
+
+<div class="totales" id="totales"></div>
+
+<main>
+  <section class="bloque ancho">
+    <h2>📥 Ingresos · descarga</h2>
+    <div class="cols c4" id="colsIngresos"></div>
+  </section>
+  <section class="bloque">
+    <h2>📤 Egresos · carga</h2>
+    <div class="cols c3" id="colsEgresos"></div>
+  </section>
+  <section class="bloque">
+    <h2>📋 Cupos pendientes</h2>
+    <div class="cols c1" id="colsCupos"></div>
+  </section>
+</main>
+
+<script>
+/* Misma Web App que usa la app principal. Esta pantalla SOLO lee (GET). */
+const API_URL = "https://script.google.com/macros/s/AKfycbzrtiBGBbMyvUY3vdTm4cFs_RYk9bdktFdfP9gU_NcwlMFSs7PgwCYaw4LEe6naN2Mf/exec";
+const REFRESCO_MS = 20000;
+
+const STAGES = ["Anunciado", "Arribo", "Calado", "Descargando", "Finalizado"];
+const EMOJI_POR_ETAPA = ["🚛", "📍", "🧪", "🚚💨", "✅"];
+const COLOR_ING = ["var(--steel)", "var(--amber)", "var(--violet)", "var(--rust)"];
+const STAGES_EGRESO = ["Anunciado", "Arribo", "Cargando", "Finalizado"];
+const EMOJI_POR_ETAPA_EGRESO = ["🚛", "📍", "🚚💨", "✅"];
+const COLOR_EGR = ["var(--steel)", "var(--amber)", "var(--rust)"];
+
+const CEREALES = {
+  "Trigo":             { emoji:"🌾", color:"#8A6A1E", bg:"#F3E2BC" },
+  "Maíz":              { emoji:"🌽", color:"#B4502E", bg:"#F3DCC8" },
+  "Soja":              { emoji:"🟢", color:"#3E6B3E", bg:"#DCE8DA" },
+  "Cebada Cervecera":  { emoji:"🍺", color:"#8A5A2B", bg:"#EADFCB" },
+  "Cebada Forrajera":  { emoji:"🌱", color:"#5B7A3A", bg:"#E1E8D4" },
+  "Girasol":           { emoji:"🌻", color:"#A67D14", bg:"#F5EAC0" },
+};
+function estiloCereal(nombre){
+  return CEREALES[nombre] || { emoji:"🌿", color:"#625C50", bg:"#E9E5DA" };
+}
+const PRIORIDAD_RANK = { "Alta":0, "Media":1, "Baja":2 };
+
+// La planta elegida se guarda en la URL (?planta=Mónaco) y en el navegador,
+// así la compu de la planta arranca siempre mostrando la suya.
+const params = new URLSearchParams(location.search);
+let plantaFiltro = params.get("planta") || localStorage.getItem("pantallaPlanta") || "Todas";
+
+let ingresos = [], egresos = [], cupos = [];
+let ultimaOk = null;
+
+function campo(obj, ...posibles){
+  const normalizar = s => String(s).toUpperCase().replace(/\s+/g, "");
+  const posiblesNorm = posibles.map(normalizar);
+  for(const key of Object.keys(obj)){
+    if(posiblesNorm.includes(normalizar(key)) && obj[key] !== undefined && obj[key] !== ""){
+      return obj[key];
+    }
+  }
+  return "";
+}
+function esc(s){
+  return String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
+}
+function verdadero(v){ return v === true || v === "TRUE" || v === "Sí"; }
+function parseFechaDDMMYYYY(str){
+  if(!str) return null;
+  const partes = String(str).split("/");
+  if(partes.length !== 3) return null;
+  const [d, m, y] = partes.map(n => parseInt(n, 10));
+  if(!d || !m || !y) return null;
+  return new Date(y, m - 1, d);
+}
+function esHoy(fechaStr){
+  const f = parseFechaDDMMYYYY(fechaStr);
+  if(!f) return false;
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  return f.getTime() === hoy.getTime();
+}
+function hhmm(h){ return h ? String(h).slice(0,5) : ""; }
+
+/* ---------- Carga de datos ---------- */
+async function cargarDatos(){
+  try{
+    // Modo liviano: solo ingresos/egresos/cupos (gasta menos datos del celular)
+    const res = await fetch(API_URL + "?solo=movimientos", { cache:"no-store" });
+    if(!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+
+    ingresos = (data.ingresos || []).map(i => ({
+      fecha: campo(i, "Fecha"),
+      fechaFin: campo(i, "FechaFin"),
+      cliente: campo(i, "Cliente"),
+      campo: campo(i, "Campo"),
+      cereal: campo(i, "Cereal"),
+      chofer: String(campo(i, "Chofer") || "—"),
+      dominio: campo(i, "Dominio") || "—",
+      planta: campo(i, "Planta"),
+      estado: Number(campo(i, "Estado")) || 0,
+      horaArribo: campo(i, "HoraArribo"),
+      horaCalado: campo(i, "HoraCalado"),
+      horaFin: campo(i, "HoraFin"),
+      parcial: verdadero(campo(i, "Parcial")),
+      humedad: campo(i, "Humedad"),
+      orden: campo(i, "Orden"),
+      sinCartaPorte: verdadero(campo(i, "SinCartaPorte")),
+    }));
+
+    cupos = (data.cupos || []).map(c => ({
+      codigoCupo: campo(c, "CodigoCupo", "Código Cupo"),
+      fecha: campo(c, "Fecha"),
+      dia: campo(c, "Dia", "Día"),
+      cereal: campo(c, "Cereal"),
+      cliente: campo(c, "Cliente/Cereales", "Cliente"),
+      corredor: campo(c, "Corredor"),
+      destino: campo(c, "Destino"),
+      prioridad: campo(c, "Prioridad"),
+    })).filter(c => c.codigoCupo);
+
+    egresos = (data.egresos || []).map(eg => ({
+      fecha: campo(eg, "Fecha"),
+      fechaFin: campo(eg, "FechaFin"),
+      codigoCupo: campo(eg, "CodigoCupo", "Código Cupo"),
+      cliente: campo(eg, "Cliente"),
+      cereal: campo(eg, "Cereal"),
+      corredor: campo(eg, "Corredor"),
+      destino: campo(eg, "Destino"),
+      planta: campo(eg, "Planta"),
+      chofer: String(campo(eg, "Chofer") || "—"),
+      dominio: campo(eg, "Dominio") || "—",
+      estado: Number(campo(eg, "Estado")) || 0,
+      horaArribo: campo(eg, "HoraArribo"),
+      horaCargando: campo(eg, "HoraCargando"),
+    }));
+
+    ultimaOk = new Date();
+    render();
+  }catch(err){
+    console.error("Error cargando datos:", err);
+    // Si falla (ej. se cortó el datos del celular) se sigue mostrando lo último
+    // que se cargó, con un aviso en rojo arriba.
+    const est = document.getElementById("estado");
+    est.className = "estado error";
+    est.textContent = "Sin conexión" + (ultimaOk ? " · último dato " + ultimaOk.toLocaleTimeString("es-AR", { hour:"2-digit", minute:"2-digit", hour12:false }) : "");
+  }
+}
+
+/* ---------- Render ---------- */
+function render(){
+  const est = document.getElementById("estado");
+  est.className = "estado";
+  est.textContent = "Actualizado " + ultimaOk.toLocaleTimeString("es-AR", { hour:"2-digit", minute:"2-digit", second:"2-digit", hour12:false });
+
+  renderPlantas();
+
+  const enPlanta = x => plantaFiltro === "Todas" || x.planta === plantaFiltro;
+  const ing = ingresos.filter(enPlanta);
+  const egr = egresos.filter(enPlanta);
+
+  // Mismo orden que la app: orden manual si existe, si no por hora de arribo
+  // (en Descargando, por la hora de Calado).
+  const ordenarIng = (a, b) => {
+    const ao = a.orden !== "" ? Number(a.orden) : null;
+    const bo = b.orden !== "" ? Number(b.orden) : null;
+    if(ao !== null && bo !== null) return ao - bo;
+    if(ao !== null) return -1;
+    if(bo !== null) return 1;
+    const ah = (a.estado >= 3 ? a.horaCalado : null) || a.horaArribo || "";
+    const bh = (b.estado >= 3 ? b.horaCalado : null) || b.horaArribo || "";
+    if(ah && !bh) return -1;
+    if(!ah && bh) return 1;
+    return ah.localeCompare(bh);
+  };
+
+  // Número de cola: los que ya arribaron y siguen en proceso, en el orden de la fila
+  const cola = ing.filter(i => i.estado >= 1 && i.estado < 4 && i.horaArribo)
+    .sort((a, b) => (b.estado - a.estado) || ordenarIng(a, b));
+  cola.forEach((i, n) => i.queueNum = n + 1);
+  ing.forEach(i => { if(!cola.includes(i)) i.queueNum = null; });
+
+  const ingFinHoy = ing.filter(i => i.estado === 4 && esHoy(i.fechaFin || i.fecha)).length;
+  const egrFinHoy = egr.filter(e => e.estado === 3 && esHoy(e.fechaFin || e.fecha)).length;
+
+  const asignados = new Set(egresos.map(e => e.codigoCupo).filter(Boolean));
+  const cuposPend = cupos.filter(c => !asignados.has(c.codigoCupo));
+  const cuposHoy = cuposPend.filter(c => esHoy(c.fecha)).length;
+
+  document.getElementById("totales").innerHTML = [
+    ["Anunciados", ing.filter(i => i.estado === 0).length + egr.filter(e => e.estado === 0).length],
+    ["En planta (descarga)", ing.filter(i => i.estado >= 1 && i.estado < 4).length],
+    ["En planta (carga)", egr.filter(e => e.estado >= 1 && e.estado < 3).length],
+    ["Descargados hoy", ingFinHoy],
+    ["Cargados hoy", egrFinHoy],
+    ["Cupos de hoy sin camión", cuposHoy],
+  ].map(([t, n]) => `<div class="tot"><b>${n}</b><span>${t}</span></div>`).join("");
+
+  // ---- Ingresos: una columna por etapa (sin Finalizado) ----
+  document.getElementById("colsIngresos").innerHTML = [0,1,2,3].map(etapa => {
+    const lista = ing.filter(i => i.estado === etapa).sort(ordenarIng);
+    return columnaHTML(`${EMOJI_POR_ETAPA[etapa]} ${etapa === 0 ? "Anunciados" : etapa === 1 ? "Arribados" : etapa === 2 ? "Calados" : "Descargando"}`,
+      COLOR_ING[etapa], lista.length, lista.map(i => cardIngresoHTML(i, COLOR_ING[etapa])).join(""));
+  }).join("");
+
+  // ---- Egresos: una columna por etapa (sin Finalizado) ----
+  document.getElementById("colsEgresos").innerHTML = [0,1,2].map(etapa => {
+    const lista = egr.filter(e => e.estado === etapa)
+      .sort((a, b) => String(a.horaCargando || a.horaArribo || "~").localeCompare(String(b.horaCargando || b.horaArribo || "~")));
+    return columnaHTML(`${EMOJI_POR_ETAPA_EGRESO[etapa]} ${etapa === 0 ? "Anunciados" : etapa === 1 ? "Arribados" : "Cargando"}`,
+      COLOR_EGR[etapa], lista.length, lista.map(e => cardEgresoHTML(e, COLOR_EGR[etapa])).join(""));
+  }).join("");
+
+  // ---- Cupos pendientes (todos, agrupados por día y cereal) ----
+  document.getElementById("colsCupos").innerHTML =
+    columnaHTML("Sin camión asignado", "var(--gold)", cuposPend.length, cuposHTML(cuposPend));
+
+  activarAutoScroll();
+}
+
+function columnaHTML(titulo, color, n, contenido){
+  return `<div class="col" style="--c:${color}">
+    <div class="col-h"><span>${titulo}</span><span class="n">${n}</span></div>
+    <div class="col-b"><div class="scroller">${contenido || `<div class="vacio">—</div>`}</div></div>
+  </div>`;
+}
+
+function cerealChip(nombre){
+  if(!nombre) return "";
+  const c = estiloCereal(nombre);
+  return `<span class="chip" style="background:${c.bg};color:${c.color}">${c.emoji} ${esc(nombre)}</span>`;
+}
+
+function cardIngresoHTML(i, color){
+  const hora = i.estado >= 3 ? hhmm(i.horaCalado) : hhmm(i.horaArribo);
+  const extras = [];
+  if(i.estado >= 2 && i.humedad) extras.push(`💧 ${esc(i.humedad)}%`);
+  if(i.parcial) extras.push("Parcial");
+  if(i.sinCartaPorte) extras.push(`<span class="flag">⚠️ Sin CP</span>`);
+  if(plantaFiltro === "Todas" && i.planta) extras.push(esc(i.planta));
+  return `<div class="card" style="--c:${color}">
+    <div class="l1"><span class="cli">${i.queueNum ? `<span class="num">#${i.queueNum}</span>` : ""}${esc(i.cliente || "—")}</span><span class="hr">${hora}</span></div>
+    <div class="l2">${cerealChip(i.cereal)} ${esc(i.campo)}</div>
+    <div class="l3">${esc(i.chofer)} · <span class="mono">${esc(i.dominio)}</span>${extras.length ? " · " + extras.join(" · ") : ""}</div>
+  </div>`;
+}
+
+function cardEgresoHTML(e, color){
+  const hora = e.estado >= 2 ? hhmm(e.horaCargando) : hhmm(e.horaArribo);
+  const ruta = [e.corredor, e.destino].filter(Boolean).map(esc).join(" → ");
+  return `<div class="card" style="--c:${color}">
+    <div class="l1"><span class="cli">${esc(e.cliente || "—")}</span><span class="hr">${hora}</span></div>
+    <div class="l2">${cerealChip(e.cereal)} ${ruta}</div>
+    <div class="l3">${esc(e.chofer)} · <span class="mono">${esc(e.dominio)}</span>${plantaFiltro === "Todas" && e.planta ? " · " + esc(e.planta) : ""}</div>
+  </div>`;
+}
+
+function cuposHTML(lista){
+  if(!lista.length) return "";
+  const porDia = {};
+  lista.forEach(c => { const d = c.dia || c.fecha || "Sin fecha"; (porDia[d] = porDia[d] || []).push(c); });
+  const dias = Object.keys(porDia).sort((a, b) => {
+    const fa = parseFechaDDMMYYYY(porDia[a][0].fecha), fb = parseFechaDDMMYYYY(porDia[b][0].fecha);
+    if(!fa && !fb) return 0; if(!fa) return 1; if(!fb) return -1;
+    return fa - fb;
+  });
+  let html = "";
+  dias.forEach(dia => {
+    html += `<div class="dia-h">${esHoy(porDia[dia][0].fecha) ? "HOY · " : ""}${esc(dia)} (${porDia[dia].length})</div>`;
+    const porCereal = {};
+    porDia[dia].forEach(c => { const k = c.cereal || "Sin cereal"; (porCereal[k] = porCereal[k] || []).push(c); });
+    Object.keys(porCereal).forEach(cer => {
+      const s = estiloCereal(cer);
+      html += `<div class="cupo-grupo"><div class="cupo-grupo-h" style="background:${s.bg};color:${s.color}">${s.emoji} ${esc(cer)} · ${porCereal[cer].length}</div>`;
+      porCereal[cer]
+        .sort((a, b) => (PRIORIDAD_RANK[a.prioridad] ?? 3) - (PRIORIDAD_RANK[b.prioridad] ?? 3))
+        .forEach(c => {
+          const flag = c.prioridad && PRIORIDAD_RANK[c.prioridad] !== undefined ? `🚩 ${esc(c.prioridad)} · ` : "";
+          html += `<div class="cupo"><div class="cli">${esc(c.cliente || "—")}</div>
+            <div class="det">${flag}${esc(c.corredor || "—")} → ${esc(c.destino || "—")}</div></div>`;
+        });
+      html += `</div>`;
+    });
+  });
+  return html;
+}
+
+function renderPlantas(){
+  const nombres = [...new Set([...ingresos, ...egresos].map(x => x.planta).filter(Boolean))].sort();
+  if(plantaFiltro !== "Todas" && !nombres.includes(plantaFiltro)) nombres.push(plantaFiltro);
+  const cont = document.getElementById("plantas");
+  cont.innerHTML = ["Todas", ...nombres].map(p =>
+    `<button class="${p === plantaFiltro ? "active" : ""}" data-p="${esc(p)}">${esc(p)}</button>`).join("");
+  cont.querySelectorAll("button").forEach(b => b.onclick = () => {
+    plantaFiltro = b.dataset.p;
+    localStorage.setItem("pantallaPlanta", plantaFiltro);
+    render();
+  });
+}
+
+/* ---------- Auto-scroll ----------
+   Si en una columna hay más camiones de los que entran en pantalla,
+   la lista baja sola despacito, espera abajo y vuelve a arrancar. */
+let animaciones = [];
+function activarAutoScroll(){
+  animaciones.forEach(a => a.cancel());
+  animaciones = [];
+  if(window.matchMedia("(max-width: 1000px)").matches) return;
+  document.querySelectorAll(".col-b").forEach(caja => {
+    const sc = caja.querySelector(".scroller");
+    const sobra = sc.scrollHeight - caja.clientHeight;
+    if(sobra <= 4) return;
+    const bajada = Math.max(4000, sobra * 40); // ~25px por segundo
+    const pausa = 4000;
+    const total = pausa + bajada + pausa + 800;
+    animaciones.push(sc.animate([
+      { transform:"translateY(0)", offset:0 },
+      { transform:"translateY(0)", offset:pausa / total },
+      { transform:`translateY(-${sobra}px)`, offset:(pausa + bajada) / total },
+      { transform:`translateY(-${sobra}px)`, offset:(pausa + bajada + pausa) / total },
+      { transform:"translateY(0)", offset:1 },
+    ], { duration:total, iterations:Infinity }));
+  });
+}
+window.addEventListener("resize", () => { clearTimeout(window._rs); window._rs = setTimeout(activarAutoScroll, 300); });
+
+/* ---------- Reloj, pantalla completa y pantalla siempre prendida ---------- */
+function tick(){
+  const ahora = new Date();
+  document.getElementById("hora").textContent = ahora.toLocaleTimeString("es-AR", { hour:"2-digit", minute:"2-digit", hour12:false });
+  const f = ahora.toLocaleDateString("es-AR", { weekday:"long", day:"numeric", month:"long" });
+  document.getElementById("fecha").textContent = f.charAt(0).toUpperCase() + f.slice(1);
+}
+function pantallaCompleta(){
+  if(document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => {});
+}
+let wakeLock = null;
+async function mantenerPrendida(){
+  try{ if("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); }catch(e){}
+}
+document.addEventListener("visibilitychange", () => {
+  if(document.visibilityState === "visible"){ mantenerPrendida(); cargarDatos(); }
+});
+
+tick();
+setInterval(tick, 1000);
+mantenerPrendida();
+cargarDatos();
+setInterval(() => { if(!document.hidden) cargarDatos(); }, REFRESCO_MS);
+</script>
+</body>
+</html>

@@ -428,7 +428,8 @@ document.addEventListener("visibilitychange", () => {
   if(document.visibilityState === "visible"){ mantenerPrendida(); cargarDatos(); }
 });
 
-/* Publicidad: cada 4 minutos se muestra 7 segundos y se va sola */
+/* Publicidad: sale una vez a los 15 segundos de abrir la pantalla,
+   y después cada 4 minutos; se muestra 7 segundos y se va sola */
 const PUBLI_CADA_MS = 4 * 60 * 1000;
 const PUBLI_DURA_MS = 7000;
 function mostrarPubli(){
@@ -436,6 +437,7 @@ function mostrarPubli(){
   el.classList.add("on");
   setTimeout(() => el.classList.remove("on"), PUBLI_DURA_MS);
 }
+setTimeout(mostrarPubli, 15000);
 setInterval(mostrarPubli, PUBLI_CADA_MS);
 
 tick();

@@ -63,13 +63,27 @@
   }
 
   /* ---------- Totales ---------- */
-  .totales{ display:flex; gap:.6em; padding:.6em 1.2em; flex-wrap:wrap; }
-  .tot{
-    background:var(--panel); border:1px solid var(--line); border-radius:10px;
-    padding:.35em .9em; display:flex; align-items:baseline; gap:.5em;
+  /* Recuadro destacado: el camión que está descargando ahora */
+  .ahora{ margin:.7em 1.2em .8em; display:flex; gap:.8em; flex-wrap:wrap; }
+  .ahora-card{
+    flex:1 1 30em; display:flex; align-items:center; gap:1.2em;
+    background:linear-gradient(90deg, rgba(224,122,85,.22), rgba(224,122,85,.06));
+    border:2px solid var(--rust); border-radius:14px; padding:.7em 1.2em;
   }
-  .tot b{ font-family:'Space Grotesk', sans-serif; font-size:1.6em; }
-  .tot span{ color:var(--ink-soft); font-size:.9em; }
+  .ahora-tag{
+    background:var(--rust); color:#17150F; font-weight:700; border-radius:8px;
+    padding:.35em .7em; white-space:nowrap; font-size:1em;
+    animation: latido 2s ease-in-out infinite;
+  }
+  @keyframes latido{ 50%{ opacity:.55; } }
+  .ahora-chofer{ font-family:'Space Grotesk', sans-serif; font-weight:700; font-size:2.4em; line-height:1.1; }
+  .ahora-det{ color:var(--ink-soft); font-size:1em; margin-top:.2em; }
+  .ahora-hr{ margin-left:auto; text-align:right; color:var(--ink-soft); font-size:.9em; white-space:nowrap; }
+  .ahora-hr b{ display:block; font-family:'JetBrains Mono', monospace; color:var(--ink); font-size:1.6em; }
+  .ahora-vacia{
+    flex:1; border:1px dashed var(--line); border-radius:14px; padding:.6em 1.2em;
+    color:var(--ink-soft); text-align:center;
+  }
 
   /* ---------- Tablero ---------- */
   main{
@@ -142,7 +156,7 @@
   </div>
 </header>
 
-<div class="totales" id="totales"></div>
+<div class="ahora" id="ahora"></div>
 
 <main>
   <section class="bloque">
@@ -268,25 +282,29 @@ function render(){
     return ah.localeCompare(bh);
   };
 
-  // Esta pantalla la ven los clientes: solo Anunciados, Calados y Descargando,
-  // numerados en orden dentro de cada columna. Sin humedad ni datos internos.
+  // Esta pantalla la ven los clientes: Anunciados y Calados en orden,
+  // los Finalizados de hoy, y arriba destacado el que está descargando.
+  // Sin humedad ni datos internos.
+  const descargando = ing.filter(i => i.estado === 3).sort(ordenarIng);
+  document.getElementById("ahora").innerHTML = descargando.length
+    ? descargando.map(ahoraHTML).join("")
+    : `<div class="ahora-vacia">🚚💨 Nadie descargando en este momento</div>`;
+
   const columnas = [
-    { etapa:0, titulo:"🚛 Anunciados",  color:"var(--steel)"  },
-    { etapa:2, titulo:"🧪 Calados",     color:"var(--violet)" },
-    { etapa:3, titulo:"🚚💨 Descargando", color:"var(--rust)"   },
+    { titulo:"🚛 Anunciados", color:"var(--steel)",
+      lista: ing.filter(i => i.estado === 0).sort(ordenarIng) },
+    { titulo:"🧪 Calados", color:"var(--violet)",
+      lista: ing.filter(i => i.estado === 2).sort(ordenarIng) },
+    // Finalizados de hoy: el último que terminó arriba
+    { titulo:"✅ Finalizados hoy", color:"var(--green)", fin:true,
+      lista: ing.filter(i => i.estado === 4 && esHoy(i.fechaFin || i.fecha))
+        .sort((a, b) => String(b.horaFin || "").localeCompare(String(a.horaFin || ""))) },
   ];
 
-  const finHoy = ing.filter(i => i.estado === 4 && esHoy(i.fechaFin || i.fecha)).length;
-  document.getElementById("totales").innerHTML = [
-    ...columnas.map(c => [c.titulo, ing.filter(i => i.estado === c.etapa).length]),
-    ["✅ Descargados hoy", finHoy],
-  ].map(([t, n]) => `<div class="tot"><b>${n}</b><span>${t}</span></div>`).join("");
-
-  document.getElementById("colsIngresos").innerHTML = columnas.map(c => {
-    const lista = ing.filter(i => i.estado === c.etapa).sort(ordenarIng);
-    return columnaHTML(c.titulo, c.color, lista.length,
-      lista.map((i, n) => cardIngresoHTML(i, c.color, n + 1)).join(""));
-  }).join("");
+  document.getElementById("colsIngresos").innerHTML = columnas.map(c =>
+    columnaHTML(c.titulo, c.color, c.lista.length,
+      c.lista.map((i, n) => cardIngresoHTML(i, c.color, c.fin ? null : n + 1, c.fin ? hhmm(i.horaFin) : null)).join(""))
+  ).join("");
 
   activarAutoScroll();
 }
@@ -304,11 +322,23 @@ function cerealChip(nombre){
   return `<span class="chip" style="background:${c.bg};color:${c.color}">${c.emoji} ${esc(nombre)}</span>`;
 }
 
-function cardIngresoHTML(i, color, puesto){
-  const hora = i.estado >= 3 ? hhmm(i.horaCalado) : hhmm(i.horaArribo);
+function ahoraHTML(i){
+  const planta = plantaFiltro === "Todas" && i.planta ? " · " + esc(i.planta) : "";
+  return `<div class="ahora-card">
+    <span class="ahora-tag">🚚💨 DESCARGANDO</span>
+    <div>
+      <div class="ahora-chofer">${esc(i.chofer)}</div>
+      <div class="ahora-det">${cerealChip(i.cereal)} <span class="mono">${esc(i.dominio)}</span>${planta} · ${esc(i.cliente || "—")}${i.campo ? " · " + esc(i.campo) : ""}</div>
+    </div>
+    ${i.horaCalado ? `<div class="ahora-hr">Calado<b>${hhmm(i.horaCalado)}</b></div>` : ""}
+  </div>`;
+}
+
+function cardIngresoHTML(i, color, puesto, horaFija){
+  const hora = horaFija != null ? horaFija : (i.estado >= 3 ? hhmm(i.horaCalado) : hhmm(i.horaArribo));
   const planta = plantaFiltro === "Todas" && i.planta ? " · " + esc(i.planta) : "";
   return `<div class="card" style="--c:${color}">
-    <div class="l1"><span class="cli"><span class="num">${puesto}</span>${esc(i.chofer)}</span><span class="hr">${hora}</span></div>
+    <div class="l1"><span class="cli">${puesto ? `<span class="num">${puesto}</span>` : ""}${esc(i.chofer)}</span><span class="hr">${hora}</span></div>
     <div class="l2">${cerealChip(i.cereal)} <span class="mono">${esc(i.dominio)}</span>${planta}</div>
     <div class="l3">${esc(i.cliente || "—")}${i.campo ? " · " + esc(i.campo) : ""}</div>
   </div>`;

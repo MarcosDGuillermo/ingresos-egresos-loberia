@@ -78,8 +78,27 @@
   @keyframes latido{ 50%{ opacity:.55; } }
   .ahora-chofer{ font-family:'Space Grotesk', sans-serif; font-weight:700; font-size:2.4em; line-height:1.1; }
   .ahora-det{ color:var(--ink-soft); font-size:1em; margin-top:.2em; }
-  .ahora-hr{ margin-left:auto; text-align:right; color:var(--ink-soft); font-size:.9em; white-space:nowrap; }
+  .ahora-planta{
+    margin-left:auto; background:var(--gold); color:#17150F; border-radius:10px;
+    padding:.35em .9em; text-align:center; font-size:.85em; font-weight:600; white-space:nowrap;
+  }
+  .ahora-planta b{ display:block; font-family:'Space Grotesk', sans-serif; font-size:2em; line-height:1.1; }
+  .ahora-hr{ text-align:right; color:var(--ink-soft); font-size:.9em; white-space:nowrap; }
   .ahora-hr b{ display:block; font-family:'JetBrains Mono', monospace; color:var(--ink); font-size:1.6em; }
+  /* Publicidad en broma: aparece unos segundos cada tanto */
+  .publi{
+    position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background:rgba(10,9,6,.75); opacity:0; pointer-events:none; transition:opacity .6s ease; z-index:50;
+  }
+  .publi.on{ opacity:1; }
+  .publi-card{
+    background:#000; border:3px solid #B5E61D; border-radius:24px; padding:2em 3em;
+    text-align:center; box-shadow:0 0 60px rgba(181,230,29,.35);
+    transform:scale(.85); transition:transform .6s ease;
+  }
+  .publi.on .publi-card{ transform:scale(1); }
+  .publi-card img{ width:min(38vh, 40vw); height:auto; display:block; margin:0 auto; clip-path:inset(4% round 12px); }
+  .publi-tag{ color:#B5E61D; letter-spacing:.3em; font-size:.8em; margin-bottom:.8em; font-weight:600; }
   .ahora-vacia{
     flex:1; border:1px dashed var(--line); border-radius:14px; padding:.6em 1.2em;
     color:var(--ink-soft); text-align:center;
@@ -164,6 +183,13 @@
     <div class="cols c3" id="colsIngresos"></div>
   </section>
 </main>
+
+<div class="publi" id="publi" aria-hidden="true">
+  <div class="publi-card">
+    <div class="publi-tag">PUBLICIDAD</div>
+    <img src="icons/nova-sport-shop.png" alt="Nova Sport Shop">
+  </div>
+</div>
 
 <script>
 /* Misma Web App que usa la app principal. Esta pantalla SOLO lee (GET). */
@@ -323,13 +349,13 @@ function cerealChip(nombre){
 }
 
 function ahoraHTML(i){
-  const planta = plantaFiltro === "Todas" && i.planta ? " · " + esc(i.planta) : "";
   return `<div class="ahora-card">
     <span class="ahora-tag">🚚💨 DESCARGANDO</span>
     <div>
       <div class="ahora-chofer">${esc(i.chofer)}</div>
-      <div class="ahora-det">${cerealChip(i.cereal)} <span class="mono">${esc(i.dominio)}</span>${planta} · ${esc(i.cliente || "—")}${i.campo ? " · " + esc(i.campo) : ""}</div>
+      <div class="ahora-det">${cerealChip(i.cereal)} <span class="mono">${esc(i.dominio)}</span> · ${esc(i.cliente || "—")}${i.campo ? " · " + esc(i.campo) : ""}</div>
     </div>
+    ${i.planta ? `<div class="ahora-planta">📍 Planta<b>${esc(i.planta)}</b></div>` : ""}
     ${i.horaCalado ? `<div class="ahora-hr">Calado<b>${hhmm(i.horaCalado)}</b></div>` : ""}
   </div>`;
 }
@@ -401,6 +427,16 @@ async function mantenerPrendida(){
 document.addEventListener("visibilitychange", () => {
   if(document.visibilityState === "visible"){ mantenerPrendida(); cargarDatos(); }
 });
+
+/* Publicidad: cada 4 minutos se muestra 7 segundos y se va sola */
+const PUBLI_CADA_MS = 4 * 60 * 1000;
+const PUBLI_DURA_MS = 7000;
+function mostrarPubli(){
+  const el = document.getElementById("publi");
+  el.classList.add("on");
+  setTimeout(() => el.classList.remove("on"), PUBLI_DURA_MS);
+}
+setInterval(mostrarPubli, PUBLI_CADA_MS);
 
 tick();
 setInterval(tick, 1000);

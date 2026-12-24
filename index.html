@@ -225,6 +225,30 @@
     color: var(--ink-soft);
   }
 
+  /* ---------- Calendario de cupos ---------- */
+  .cal-layout.con-cal{ display:grid; grid-template-columns:370px minmax(0,1fr); gap:20px; align-items:start; }
+  .cal-panel{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); padding:14px; }
+  .cal-cabecera{ display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:10px; }
+  .cal-mes{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:16px; }
+  .cal-mes::first-letter{ text-transform:uppercase; }
+  .cal-nav{ min-width:36px; height:36px; border:1px solid var(--line); background:var(--panel-2); color:var(--ink); border-radius:8px; font-size:16px; cursor:pointer; }
+  .cal-grilla{ display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+  .cal-dow{ text-align:center; font-size:11px; font-weight:600; color:var(--ink-soft); padding:2px 0 4px; }
+  .cal-dia{ height:60px; padding:4px 2px; border:1px solid transparent; border-radius:8px; background:transparent; color:var(--ink-soft); font-family:'Inter',sans-serif; font-size:12px; display:flex; flex-direction:column; align-items:center; gap:1px; }
+  .cal-dia.con-cupos{ background:var(--gold-soft); color:var(--ink); cursor:pointer; }
+  .cal-dia.con-cupos:hover{ border-color:var(--gold); }
+  .cal-dia.vencido{ background:var(--rust-soft); }
+  .cal-dia.vencido .cal-cant{ color:var(--rust); }
+  .cal-dia.hoy{ border-color:var(--ink); }
+  .cal-dia.sel, .cal-dia.sel .cal-cant{ background:var(--ink); color:#fff; }
+  .cal-cant{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:17px; line-height:1.1; }
+  .cal-puntos{ font-size:10px; line-height:1.2; white-space:nowrap; }
+  .cal-pie{ margin-top:12px; padding-top:10px; border-top:1px solid var(--line); font-size:12px; color:var(--ink-soft); display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; }
+  .cal-pie span{ display:inline-flex; align-items:center; gap:5px; }
+  .cal-pie i{ width:9px; height:9px; border-radius:3px; }
+  @media (max-width:900px){ .cal-layout.con-cal{ grid-template-columns:minmax(0,1fr); } }
+  @media print{ .cal-panel{ display:none; } .cal-layout.con-cal{ display:block; } }
+
   /* ---------- Plant tabs ---------- */
   .toolbar{
     max-width:1180px;
@@ -915,18 +939,22 @@
     <div id="panelCuposPendientes">
       <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
         <h3 class="egreso-heading" style="margin:0;">📋 Cupos pendientes para cargar</h3>
-        <div style="display:flex; align-items:center; gap:10px;">
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
           <div class="tabs" id="rangoPendientesTabs">
             <button class="tab active" data-rango="hoy">Hoy</button>
             <button class="tab" data-rango="semana">Esta semana</button>
             <button class="tab" data-rango="todos">Todos</button>
+            <button class="tab" data-rango="calendario">📅 Calendario</button>
           </div>
           <button class="btn-ghost" onclick="imprimirPendientes()">🖨️ Imprimir</button>
         </div>
       </div>
-      <div id="areaImprimible">
-        <h2 id="tituloImpresion" style="display:none; font-family:'Space Grotesk',sans-serif;"></h2>
-        <div id="cuposPendientes"></div>
+      <div class="cal-layout" id="calLayout">
+        <div class="cal-panel" id="calendarioCupos" style="display:none;"></div>
+        <div id="areaImprimible">
+          <h2 id="tituloImpresion" style="display:none; font-family:'Space Grotesk',sans-serif;"></h2>
+          <div id="cuposPendientes"></div>
+        </div>
       </div>
     </div>
 
@@ -1639,6 +1667,7 @@ function init(){
       document.querySelectorAll("#rangoPendientesTabs .tab").forEach(b=>b.classList.remove("active"));
       btn.classList.add("active");
       rangoPendientes = btn.dataset.rango;
+      if(rangoPendientes === "calendario") calIrAHoy();
       renderEgresos();
     });
   });
@@ -2700,6 +2729,8 @@ let corredorFiltro = "Todos";
 let destinoFiltro = "Todos";
 let cerealFiltroEgreso = "Todos";
 let rangoPendientes = "hoy";
+let calMes = new Date(new Date().getFullYear(), new Date().getMonth(), 1); // mes que se ve
+let calDia = ""; // día elegido (dd/MM/yyyy); vacío = todo el mes
 let expandidosEgreso = new Set();
 
 /* Los <select> de corredor y destino guardan lo elegido en estas variables
@@ -2816,6 +2847,89 @@ function fechaEnRango(fechaStr, rango){
   return true;
 }
 
+/* ---------- Calendario de cupos ---------- */
+function fechaATexto(f){
+  return `${dosDigitos(f.getDate())}/${dosDigitos(f.getMonth() + 1)}/${f.getFullYear()}`;
+}
+function calIrAHoy(){
+  const hoy = new Date();
+  calMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+  calDia = "";
+}
+function calMoverMes(delta){
+  calMes = new Date(calMes.getFullYear(), calMes.getMonth() + delta, 1);
+  calDia = "";
+  renderEgresos();
+}
+/* Tocar un día lo filtra; tocarlo de nuevo vuelve a mostrar todo el mes */
+function calElegirDia(dia){
+  calDia = calDia === dia ? "" : dia;
+  renderEgresos();
+}
+function enCalendario(fechaStr){
+  const f = parseFechaDDMMYYYY(fechaStr);
+  if(!f) return false;
+  if(calDia) return fechaATexto(f) === calDia;
+  return f.getFullYear() === calMes.getFullYear() && f.getMonth() === calMes.getMonth();
+}
+function renderCalendarioCupos(lista){
+  const visible = rangoPendientes === "calendario";
+  const cont = document.getElementById("calendarioCupos");
+  cont.style.display = visible ? "" : "none";
+  document.getElementById("calLayout").classList.toggle("con-cal", visible);
+  if(!visible) return;
+
+  const porDia = {};
+  let sinFecha = 0;
+  lista.forEach(c => {
+    const f = parseFechaDDMMYYYY(c.fecha);
+    if(!f){ sinFecha++; return; }
+    (porDia[fechaATexto(f)] = porDia[fechaATexto(f)] || []).push(c);
+  });
+
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  const anio = calMes.getFullYear(), mes = calMes.getMonth();
+  const huecos = (calMes.getDay() + 6) % 7; // lunes = 0
+  const diasDelMes = new Date(anio, mes + 1, 0).getDate();
+  const nombreMes = calMes.toLocaleDateString("es-AR", { month:"long" }) + " " + anio;
+  const cerealesDelMes = new Set();
+  let total = 0;
+
+  let celdas = "<span></span>".repeat(huecos);
+  for(let d = 1; d <= diasDelMes; d++){
+    const f = new Date(anio, mes, d);
+    const clave = fechaATexto(f);
+    const delDia = porDia[clave] || [];
+    const cereales = [...new Set(delDia.map(c => c.cereal || "Sin cereal"))];
+    cereales.forEach(n => cerealesDelMes.add(n));
+    total += delDia.length;
+    const clases = ["cal-dia"];
+    if(delDia.length) clases.push("con-cupos");
+    if(delDia.length && f < hoy) clases.push("vencido");
+    if(f.getTime() === hoy.getTime()) clases.push("hoy");
+    if(clave === calDia) clases.push("sel");
+    const detalle = cereales.map(n => `${n}: ${delDia.filter(c => (c.cereal || "Sin cereal") === n).length}`).join(" · ");
+    celdas += `<button class="${clases.join(" ")}" ${delDia.length || clave === calDia ? `onclick="calElegirDia('${clave}')" title="${detalle}"` : "disabled"}>
+      <span>${d}</span>${delDia.length ? `<span class="cal-cant">${delDia.length}</span>
+      <span class="cal-puntos">${cereales.slice(0,3).map(n => estiloCereal(n).emoji).join("")}${cereales.length > 3 ? "+" : ""}</span>` : ""}
+    </button>`;
+  }
+
+  cont.innerHTML = `
+    <div class="cal-cabecera">
+      <button class="cal-nav" onclick="calMoverMes(-1)" aria-label="Mes anterior">‹</button>
+      <span class="cal-mes">${nombreMes}</span>
+      <button class="cal-nav" onclick="calMoverMes(1)" aria-label="Mes siguiente">›</button>
+    </div>
+    <div class="cal-grilla">${["Lu","Ma","Mi","Ju","Vi","Sá","Do"].map(d => `<span class="cal-dow">${d}</span>`).join("")}${celdas}</div>
+    <div class="cal-pie">
+      ${[...cerealesDelMes].sort().map(n => `<span>${estiloCereal(n).emoji} ${n}</span>`).join("")}
+      <span><i style="background:var(--rust-soft);border:1px solid var(--rust)"></i>Día pasado sin cargar</span>
+      ${sinFecha ? `<span>${sinFecha} sin fecha (están en Todos)</span>` : ""}
+    </div>
+    ${calDia ? `<button class="btn-ghost" style="width:100%;margin-top:10px;" onclick="calElegirDia('${calDia}')">Ver todo el mes (${total})</button>` : ""}`;
+}
+
 function poblarFiltrosEgreso(cerealParaFiltrarCupo){
   // Corredores y destinos: de la hoja maestra + los que ya aparecen en cupos/egresos
   const corredores = new Set(CORREDORES);
@@ -2925,7 +3039,10 @@ function renderEgresos(){
   // ---- Cupos pendientes ----
   let pendientes = cupos.filter(c => !asignados.has(c.codigoCupo));
   pendientes = pendientes.filter(pasaFiltrosComunes);
-  pendientes = pendientes.filter(c => fechaEnRango(c.fecha, rangoPendientes));
+  renderCalendarioCupos(pendientes);
+  pendientes = pendientes.filter(c => rangoPendientes === "calendario"
+    ? enCalendario(c.fecha)
+    : fechaEnRango(c.fecha, rangoPendientes));
   renderCuposPendientes(pendientes);
 
   // ---- Camiones cargando ----
@@ -3650,7 +3767,8 @@ async function guardarEgresoModal(){
 
 /* ---------- Impresión de pendientes ---------- */
 function imprimirPendientes(){
-  const etiquetas = { hoy: "de hoy", semana: "de esta semana", todos: "— todos" };
+  const etiquetas = { hoy: "de hoy", semana: "de esta semana", todos: "— todos",
+    calendario: calDia ? "del " + calDia : "de " + calMes.toLocaleDateString("es-AR", { month:"long", year:"numeric" }) };
   const fecha = new Date().toLocaleDateString('es-AR', { weekday:'long', day:'2-digit', month:'2-digit', year:'numeric' });
   document.getElementById("tituloImpresion").textContent =
     `Cupos pendientes para cargar ${etiquetas[rangoPendientes] || ""} — ${fecha}`;

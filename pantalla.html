@@ -151,6 +151,28 @@
 
 
   /* En pantallas chicas (celular) se apila todo y se puede scrollear */
+  /* Franja de abajo: camiones que salieron a cargar al campo (egresos con origen Campo) */
+  .campo-franja{
+    display:flex; align-items:center; gap:.8em; margin:0 1.2em .9em;
+    background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--green);
+    border-radius:12px; padding:.45em .8em; overflow:hidden;
+  }
+  .campo-franja[hidden]{ display:none; }
+  .campo-tit{ font-weight:700; white-space:nowrap; color:var(--green); }
+  .campo-tit .n{
+    background:var(--green); color:#17150F; border-radius:999px; padding:0 .5em; margin-left:.3em;
+    font-family:'Space Grotesk', sans-serif;
+  }
+  .campo-pista{ flex:1; min-width:0; overflow:hidden; }
+  .campo-lista{ display:flex; gap:.6em; width:max-content; }
+  .campo-item{
+    display:flex; align-items:center; gap:.5em; white-space:nowrap;
+    background:var(--panel-2); border-radius:8px; padding:.3em .7em;
+  }
+  .campo-item .ch{ font-weight:700; font-size:1.1em; }
+  .campo-item .cl{ color:var(--ink-soft); font-size:.85em; }
+  .campo-item .et{ font-size:.8em; color:var(--ink-soft); border:1px solid var(--line); border-radius:999px; padding:0 .5em; }
+
   @media (max-width: 1000px){
     body{ overflow:auto; height:auto; }
     .cols.c3{ grid-template-columns:1fr; }
@@ -184,6 +206,11 @@
   </section>
 </main>
 
+<div class="campo-franja" id="campoFranja" hidden>
+  <span class="campo-tit">🌾 Camiones en el campo<span class="n" id="campoN">0</span></span>
+  <div class="campo-pista"><div class="campo-lista" id="campoLista"></div></div>
+</div>
+
 <div class="publi" id="publi" aria-hidden="true">
   <div class="publi-card">
     <div class="publi-tag">PUBLICIDAD</div>
@@ -215,6 +242,7 @@ const params = new URLSearchParams(location.search);
 let plantaFiltro = params.get("planta") || localStorage.getItem("pantallaPlanta") || "Todas";
 
 let ingresos = [];
+let egresosCampo = [];
 let ultimaOk = null;
 
 function campo(obj, ...posibles){
@@ -270,6 +298,19 @@ async function cargarDatos(){
       horaFin: campo(i, "HoraFin"),
       orden: campo(i, "Orden"),
     }));
+
+    // Egresos con cupo directo desde el campo que todavía no finalizaron
+    // (Anunciado, Arribo o Cargando). Sin destino, corredor ni cupo: la ven los clientes.
+    egresosCampo = (data.egresos || []).map(eg => ({
+      origen: campo(eg, "Origen"),
+      cliente: campo(eg, "Cliente"),
+      cereal: campo(eg, "Cereal"),
+      planta: campo(eg, "Planta"),
+      chofer: String(campo(eg, "Chofer") || "—"),
+      estado: Number(campo(eg, "Estado")) || 0,
+      horaArribo: campo(eg, "HoraArribo"),
+      horaCargando: campo(eg, "HoraCargando"),
+    })).filter(eg => eg.origen === "Campo" && eg.estado < 3);
 
     ultimaOk = new Date();
     render();
@@ -332,7 +373,23 @@ function render(){
       c.lista.map((i, n) => cardIngresoHTML(i, c.color, c.fin ? null : n + 1, c.fin ? hhmm(i.horaFin) : null)).join(""))
   ).join("");
 
+  renderCampo();
   activarAutoScroll();
+}
+
+const ETAPA_CAMPO = ["🚛 Salió", "📍 En el campo", "🚚💨 Cargando"];
+function renderCampo(){
+  // Si el egreso tiene planta cargada respeta el filtro; si no tiene, se muestra siempre.
+  const lista = egresosCampo
+    .filter(eg => plantaFiltro === "Todas" || !eg.planta || eg.planta === plantaFiltro)
+    .sort((a, b) => (b.estado - a.estado) ||
+      String(a.horaCargando || a.horaArribo || "~").localeCompare(String(b.horaCargando || b.horaArribo || "~")));
+  const franja = document.getElementById("campoFranja");
+  franja.hidden = lista.length === 0;
+  document.getElementById("campoN").textContent = lista.length;
+  document.getElementById("campoLista").innerHTML = lista.map(eg => `<div class="campo-item">
+      <span class="ch">${esc(eg.chofer)}</span>${cerealChip(eg.cereal)}<span class="cl">${esc(eg.cliente || "")}</span><span class="et">${ETAPA_CAMPO[eg.estado] || ""}</span>
+    </div>`).join("");
 }
 
 function columnaHTML(titulo, color, n, contenido){
@@ -390,6 +447,7 @@ let animaciones = [];
 function activarAutoScroll(){
   animaciones.forEach(a => a.cancel());
   animaciones = [];
+  autoScrollCampo();
   if(window.matchMedia("(max-width: 1000px)").matches) return;
   document.querySelectorAll(".col-b").forEach(caja => {
     const sc = caja.querySelector(".scroller");
@@ -406,6 +464,23 @@ function activarAutoScroll(){
       { transform:"translateY(0)", offset:1 },
     ], { duration:total, iterations:Infinity }));
   });
+}
+let animCampo = null;
+function autoScrollCampo(){
+  if(animCampo){ animCampo.cancel(); animCampo = null; }
+  const pista = document.querySelector(".campo-pista");
+  const lista = document.getElementById("campoLista");
+  if(!pista || !lista) return;
+  const sobra = lista.scrollWidth - pista.clientWidth;
+  if(sobra <= 4) return;
+  const ida = Math.max(4000, sobra * 30), pausa = 3000, total = pausa + ida + pausa + 800;
+  animCampo = lista.animate([
+    { transform:"translateX(0)", offset:0 },
+    { transform:"translateX(0)", offset:pausa / total },
+    { transform:`translateX(-${sobra}px)`, offset:(pausa + ida) / total },
+    { transform:`translateX(-${sobra}px)`, offset:(pausa + ida + pausa) / total },
+    { transform:"translateX(0)", offset:1 },
+  ], { duration:total, iterations:Infinity });
 }
 window.addEventListener("resize", () => { clearTimeout(window._rs); window._rs = setTimeout(activarAutoScroll, 300); });
 

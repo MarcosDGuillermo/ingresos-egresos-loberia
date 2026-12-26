@@ -249,6 +249,24 @@
   @media (max-width:900px){ .cal-layout.con-cal{ grid-template-columns:minmax(0,1fr); } }
   @media print{ .cal-panel{ display:none; } .cal-layout.con-cal{ display:block; } }
 
+  /* ---------- Tarifa de fletes ---------- */
+  .modal .tarifa-km{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:26px; padding:10px 14px; }
+  .tarifa-resultado{ background:var(--panel-2); border-radius:8px; padding:14px 16px; font-size:13px; color:var(--ink-soft); min-height:78px; }
+  .tarifa-monto{ font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:34px; line-height:1.15; color:var(--ink); }
+  .tarifa-resultado.falta{ background:var(--amber-soft); color:var(--ink); }
+  .tarifa-tabla{ width:100%; border-collapse:collapse; font-size:14px; }
+  .tarifa-tabla th{ position:sticky; top:0; background:var(--panel); text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); font-size:11.5px; color:var(--ink-soft); }
+  .tarifa-tabla td{ padding:7px 8px; border-bottom:1px solid var(--line); }
+  .tarifa-tabla td:last-child, .tarifa-tabla th:last-child{ text-align:right; font-variant-numeric:tabular-nums; }
+  .tarifa-tabla tr.sel td{ background:var(--gold-soft); font-weight:700; }
+  .tarifa-lectura{ background:var(--panel-2); border-radius:8px; padding:12px 14px; font-size:13px; line-height:1.5; }
+  .tarifa-lectura.mal{ background:var(--rust-soft); }
+  .tarifa-lectura p{ margin:0 0 8px; }
+  .tarifa-duda{ display:flex; align-items:center; gap:8px; margin-top:6px; }
+  .tarifa-duda span{ min-width:64px; font-weight:600; }
+  #tarifaFecha, #tarifaArchivo{ width:100%; padding:9px 10px; border-radius:7px; border:1px solid var(--line); background:var(--panel-2); font-family:'Inter',sans-serif; font-size:13.5px; color:var(--ink); }
+  #tarifaBtnGuardar:disabled{ opacity:.45; cursor:default; transform:none; }
+
   /* ---------- Plant tabs ---------- */
   .toolbar{
     max-width:1180px;
@@ -838,6 +856,7 @@
     <span class="date-chip" id="todayChip"></span>
     <button class="btn-ghost-dark" onclick="abrirListaClientes()" title="Ver clientes con su campo y km cargados">📋 Clientes</button>
     <button class="btn-ghost-dark" onclick="abrirBuscarTransporte()" title="Buscar y compartir datos de un transporte">🔍 Buscar transporte</button>
+    <button class="btn-ghost-dark" onclick="abrirTarifa()" title="Ver la tarifa de fletes por km">💲 Tarifa</button>
     <a class="btn-ghost-dark" href="pantalla.html" target="_blank" rel="noopener" title="Abrir el tablero de solo vista para un monitor o TV" style="text-decoration:none;">📺 Pantalla</a>
     <span id="accionesIngresos" style="display:flex; flex-wrap:wrap; gap:10px;">
       <button class="btn-ghost-dark" onclick="openMantenimiento('ingresos')" title="Borrar ingresos finalizados viejos">🧹 Mantenimiento</button>
@@ -1330,6 +1349,50 @@
     <div class="modal-actions">
       <button class="btn-cancel" onclick="closeListaClientes()">Cerrar</button>
       <button class="btn-primary" onclick="closeListaClientes(); abrirNuevoCliente();">＋ Nuevo cliente</button>
+    </div>
+  </div>
+</div>
+
+<!-- ---------- Modal tarifa de fletes ---------- -->
+<div class="modal-overlay" id="tarifaOverlay">
+  <div class="modal">
+    <div id="tarifaVer">
+      <h2>Tarifa de fletes</h2>
+      <div class="hint" id="tarifaVigencia"></div>
+      <div class="form-grid">
+        <div class="full">
+          <label for="tarifaKm">Kilómetros</label>
+          <input type="number" id="tarifaKm" class="tarifa-km" inputmode="numeric" min="1" step="1" placeholder="Ej: 120" autocomplete="off" oninput="renderTarifa()">
+        </div>
+        <div class="full tarifa-resultado" id="tarifaResultado" aria-live="polite"></div>
+        <div class="full">
+          <button type="button" class="btn-ghost" id="tarifaTablaBtn" onclick="toggleTablaTarifa()">Ver tabla completa</button>
+        </div>
+        <div class="full" id="tarifaTabla" style="display:none; max-height:42vh; overflow-y:auto;"></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="closeTarifa()">Cerrar</button>
+        <button class="btn-ghost" onclick="abrirActualizarTarifa()">🔄 Actualizar tarifa</button>
+      </div>
+    </div>
+    <div id="tarifaActualizar" style="display:none;">
+      <h2>Actualizar tarifa</h2>
+      <div class="hint">Elegí el PDF de la tarifa nueva, o las imágenes de las hojas. La app lee la tabla y te la muestra antes de guardar.</div>
+      <div class="form-grid">
+        <div class="full">
+          <label for="tarifaArchivo">PDF o imágenes</label>
+          <input type="file" id="tarifaArchivo" accept="application/pdf,image/*" multiple onchange="leerArchivosTarifa()">
+        </div>
+        <div class="full" id="tarifaLectura" aria-live="polite"></div>
+        <div class="full" id="tarifaFechaCampo" style="display:none;">
+          <label for="tarifaFecha">Fecha que figura en la tarifa</label>
+          <input type="date" id="tarifaFecha" oninput="revisarGuardarTarifa()">
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-cancel" onclick="volverATarifa()">Cancelar</button>
+        <button class="btn-primary" id="tarifaBtnGuardar" onclick="guardarTarifa()" disabled>Guardar tarifa</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1999,6 +2062,269 @@ function renderListaClientes(){
       </tbody>
     </table>`;
 }
+
+/* ============================================================
+   TARIFA DE FLETES
+   ============================================================ */
+let TARIFA = { fecha: "", valores: {} };   // valores: km -> importe
+let tarifaLeida = null;                    // lo leído del archivo, sin guardar
+let tarifaPedido = 0;
+let tarifaAviso = "";                      // "cargando" o problema al traerla
+
+const pesos = n => "$ " + Number(n).toLocaleString("es-AR", { minimumFractionDigits:2, maximumFractionDigits:2 });
+const kmsDe = valores => Object.keys(valores).map(Number).sort((a,b) => a-b);
+
+/* La tarifa se pide recién al abrir el botón. Queda una copia en el equipo
+   para que aparezca al instante y sirva también con mala señal. */
+function usarTarifa(t){
+  TARIFA = { fecha: t.fecha, valores: Object.fromEntries(t.filas) };
+}
+async function cargarTarifa(){
+  try{ if(!kmsDe(TARIFA.valores).length) usarTarifa(JSON.parse(localStorage.getItem("tarifaFletes"))); }catch(e){ /* sin copia guardada */ }
+  const pedido = ++tarifaPedido;
+  tarifaAviso = "cargando";
+  renderTarifa();
+  try{
+    const res = await fetch(API_URL + "?solo=tarifa");
+    if(!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+    if(pedido !== tarifaPedido) return; // mientras tanto se guardó una nueva
+    if(!data.tarifa) throw new Error("falta publicar la versión nueva del Apps Script");
+    usarTarifa(data.tarifa);
+    tarifaAviso = "";
+    try{ localStorage.setItem("tarifaFletes", JSON.stringify(data.tarifa)); }catch(e){ /* sin espacio */ }
+  }catch(err){
+    if(pedido !== tarifaPedido) return;
+    console.error("Error cargando la tarifa:", err);
+    tarifaAviso = "No se pudo consultar la planilla.";
+  }
+  if(document.getElementById("tarifaTabla").style.display !== "none") pintarTablaTarifa();
+  renderTarifa();
+}
+
+function abrirTarifa(){
+  document.getElementById("tarifaKm").value = "";
+  volverATarifa();
+  document.getElementById("tarifaOverlay").classList.add("open");
+  document.getElementById("tarifaKm").focus();
+  cargarTarifa();
+}
+
+function closeTarifa(){
+  document.getElementById("tarifaOverlay").classList.remove("open");
+}
+
+function renderTarifa(){
+  const kms = kmsDe(TARIFA.valores), caja = document.getElementById("tarifaResultado");
+  const texto = document.getElementById("tarifaKm").value.trim(), km = Number(texto);
+  document.getElementById("tarifaVigencia").textContent = kms.length
+    ? `Tarifa ATCADe del ${TARIFA.fecha}, por tonelada.${tarifaAviso && tarifaAviso !== "cargando" ? " " + tarifaAviso + " Esta es la última guardada en este equipo." : ""}`
+    : tarifaAviso === "cargando" ? "Buscando la tarifa…" : tarifaAviso || "Todavía no hay ninguna tarifa cargada.";
+  document.getElementById("tarifaTablaBtn").style.display = kms.length ? "" : "none";
+  caja.classList.remove("falta");
+  if(!kms.length) caja.textContent = tarifaAviso === "cargando" ? "Un segundo…" : tarifaAviso ? "Revisá la conexión y volvé a abrir la tarifa." : "Tocá “Actualizar tarifa” para cargar la primera.";
+  else if(!texto) caja.textContent = "Escribí los km y acá aparece la tarifa.";
+  else if(TARIFA.valores[km] !== undefined) caja.innerHTML = `<div class="tarifa-monto">${pesos(TARIFA.valores[km])}</div>por tonelada, para ${km} km`;
+  else{
+    // Nunca se inventa un importe: se avisa y se muestran los km vecinos que sí están
+    caja.classList.add("falta");
+    const antes = kms.filter(k => k < km).pop(), despues = kms.find(k => k > km);
+    const vecinos = [antes, despues].filter(k => k !== undefined).map(k => `<br>${k} km: <b>${pesos(TARIFA.valores[k])}</b>`).join("");
+    caja.innerHTML = `<b>La tarifa no trae ${Number.isInteger(km) ? "el km " + km : "km con decimales"}.</b> Lo más cercano:${vecinos}`;
+  }
+  const tabla = document.getElementById("tarifaTabla");
+  tabla.querySelector("tr.sel")?.classList.remove("sel");
+  tabla.querySelector(`tr[data-km="${km}"]`)?.classList.add("sel");
+}
+
+function toggleTablaTarifa(){
+  const tabla = document.getElementById("tarifaTabla"), abrir = tabla.style.display === "none";
+  tabla.style.display = abrir ? "" : "none";
+  document.getElementById("tarifaTablaBtn").textContent = abrir ? "Ocultar tabla" : "Ver tabla completa";
+  if(!abrir) return;
+  pintarTablaTarifa();
+  renderTarifa();
+  // si el km no está en la tarifa, se baja hasta el anterior que sí está
+  const km = Number(document.getElementById("tarifaKm").value);
+  const sel = km ? tabla.querySelector(`tr[data-km="${kmsDe(TARIFA.valores).filter(k => k <= km).pop()}"]`) : null;
+  if(sel) tabla.scrollTop = sel.getBoundingClientRect().top - tabla.getBoundingClientRect().top - 110;
+}
+
+function pintarTablaTarifa(){
+  document.getElementById("tarifaTabla").innerHTML = `<table class="tarifa-tabla"><thead><tr><th>Km</th><th>$ por tonelada</th></tr></thead><tbody>${
+    kmsDe(TARIFA.valores).map(k => `<tr data-km="${k}"><td>${k}</td><td>${pesos(TARIFA.valores[k])}</td></tr>`).join("")}</tbody></table>`;
+}
+
+function volverATarifa(){
+  document.getElementById("tarifaVer").style.display = "";
+  document.getElementById("tarifaActualizar").style.display = "none";
+  document.getElementById("tarifaTabla").style.display = "none";
+  document.getElementById("tarifaTablaBtn").textContent = "Ver tabla completa";
+  renderTarifa();
+}
+
+function abrirActualizarTarifa(){
+  tarifaLeida = null;
+  document.getElementById("tarifaArchivo").value = "";
+  document.getElementById("tarifaFecha").value = "";
+  document.getElementById("tarifaLectura").innerHTML = "";
+  document.getElementById("tarifaFechaCampo").style.display = "none";
+  document.getElementById("tarifaVer").style.display = "none";
+  document.getElementById("tarifaActualizar").style.display = "";
+  revisarGuardarTarifa();
+}
+
+async function leerArchivosTarifa(){
+  const archivos = [...document.getElementById("tarifaArchivo").files], caja = document.getElementById("tarifaLectura");
+  if(!archivos.length) return;
+  tarifaLeida = null;
+  document.getElementById("tarifaFechaCampo").style.display = "none";
+  revisarGuardarTarifa();
+  const avisar = t => { caja.innerHTML = `<div class="tarifa-lectura">${t}</div>`; };
+  try{
+    const filas = [];
+    for(const a of archivos) filas.push(...await leerArchivoTarifa(a, avisar));
+    const valores = {}, dudas = new Set();
+    filas.forEach(f => { if(valores[f.km] !== undefined && valores[f.km] !== f.monto) dudas.add(f.km); valores[f.km] = f.monto; if(f.duda) dudas.add(f.km); });
+    const kms = kmsDe(valores);
+    if(kms.length < 50) throw new Error("sin tabla");
+    // La tarifa sube de a poco: un importe que se despega de sus vecinos es una lectura para revisar
+    const tope = valores[kms[kms.length-1]] * .0015;
+    kms.forEach((k,i) => { const a = kms[i-1], b = kms[i+1];
+      if(a === undefined || b === undefined) return;
+      const esperado = valores[a] + (valores[b]-valores[a]) * (k-a)/(b-a);
+      if(Math.abs(valores[k]-esperado) > tope) dudas.add(k); });
+    if(dudas.size > 20) throw new Error("foto con poca definición");
+    tarifaLeida = { valores };
+    const faltan = []; for(let k = kms[0]; k < kms[kms.length-1]; k++) if(valores[k] === undefined) faltan.push(k);
+    const muestra = [100, 300, 500, 1000].filter(k => valores[k] !== undefined);
+    caja.innerHTML = `<div class="tarifa-lectura">
+      <p><b>Leí ${kms.length} km, del ${kms[0]} al ${kms[kms.length-1]}.</b>${faltan.length ? ` No encontré estos: ${faltan.join(", ")}.` : ""}</p>
+      <p>Compará estos con la hoja:${muestra.map(k => `<br>${k} km: <b>${pesos(valores[k])}</b>`).join("")}</p>
+      ${dudas.size ? `<p style="margin:0;"><b>Estos no los leí con seguridad, corregilos si hace falta:</b></p>${[...dudas].sort((a,b)=>a-b).map(k =>
+        `<div class="tarifa-duda"><span>${k} km</span><input type="number" step="0.01" value="${valores[k]}" aria-label="Tarifa para ${k} km" oninput="tarifaLeida.valores[${k}]=Number(this.value); revisarGuardarTarifa()"></div>`).join("")}` : ""}
+    </div>`;
+    document.getElementById("tarifaFechaCampo").style.display = "";
+  }catch(err){
+    console.error("Tarifa:", err);
+    caja.innerHTML = `<div class="tarifa-lectura mal"><b>No pude leer la tabla.</b> Probá con el PDF original o con las imágenes originales, sin recortar. La tarifa que ya estaba sigue igual.</div>`;
+  }
+  revisarGuardarTarifa();
+}
+
+function revisarGuardarTarifa(){
+  document.getElementById("tarifaBtnGuardar").disabled = !(tarifaLeida && document.getElementById("tarifaFecha").value &&
+    Object.values(tarifaLeida.valores).every(v => v > 0));
+}
+
+async function guardarTarifa(){
+  const btn = document.getElementById("tarifaBtnGuardar"), fecha = document.getElementById("tarifaFecha").value.split("-").reverse().join("/");
+  btn.disabled = true; btn.textContent = "Guardando…";
+  try{
+    const nueva = { fecha, filas: kmsDe(tarifaLeida.valores).map(k => [k, tarifaLeida.valores[k]]) };
+    await enviarAccion({ accion:"guardarTarifa", ...nueva });
+    tarifaPedido++;
+    usarTarifa(nueva);
+    tarifaAviso = "";
+    try{ localStorage.setItem("tarifaFletes", JSON.stringify(nueva)); }catch(e){ /* sin espacio */ }
+    volverATarifa();
+  }catch(err){
+    alert("No se pudo guardar la tarifa: " + err.message);
+    revisarGuardarTarifa();
+  }finally{ btn.textContent = "Guardar tarifa"; }
+}
+
+/* ---------- Lector de la tabla (PDF o imágenes), sin servicios externos ---------- */
+function cargarPdfJs(){
+  const base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+  return cargarPdfJs.p ??= new Promise((ok, mal) => {
+    const s = document.createElement("script"); s.src = base + "pdf.min.js";
+    s.onload = () => { pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js"; ok(pdfjsLib); };
+    s.onerror = () => { cargarPdfJs.p = null; mal(new Error("no se pudo bajar el lector de PDF")); };
+    document.head.appendChild(s);
+  });
+}
+async function leerArchivoTarifa(archivo, avisar){
+  const ANCHO = 2176, filas = [], cv = document.createElement("canvas"), cx = cv.getContext("2d", { willReadFrequently:true });
+  if(archivo.type === "application/pdf" || /\.pdf$/i.test(archivo.name)){
+    avisar("Abriendo el PDF…");
+    const lib = await cargarPdfJs();
+    const pdf = await lib.getDocument({ data: await archivo.arrayBuffer(), isEvalSupported:false }).promise;
+    for(let i = 1; i <= pdf.numPages; i++){
+      avisar(`Leyendo hoja ${i} de ${pdf.numPages}…`);
+      const hoja = await pdf.getPage(i), vista = hoja.getViewport({ scale: ANCHO / hoja.getViewport({ scale:1 }).width });
+      cv.width = Math.round(vista.width); cv.height = Math.round(vista.height);
+      await hoja.render({ canvasContext:cx, viewport:vista }).promise;
+      filas.push(...filasDeHoja(cv));
+    }
+  }else{
+    avisar("Leyendo la imagen…");
+    await new Promise(r => setTimeout(r, 30));
+    const img = await createImageBitmap(archivo);
+    const w = Math.min(ANCHO, img.width); cv.width = w; cv.height = Math.round(img.height * w / img.width);
+    cx.drawImage(img, 0, 0, cv.width, cv.height);
+    filas.push(...filasDeHoja(cv));
+  }
+  return filas;
+}
+function filasDeHoja(cv){
+  const leidas = celdasHoja(cv).filter(f => f[1].length).map(f => f.map((gs, col) => {
+    let texto = "", duda = false;
+    gs.forEach(g => { const [d, dist] = clasificar(g, PLANTILLAS_TARIFA[col]); texto += d; if(dist > 55) duda = true; });
+    return { texto, duda };
+  }));
+  const km = leidas.map(f => Number(f[0].texto) || 0);
+  // Los km van de corrido: si uno se leyó mal, lo corrigen el de arriba y el de abajo
+  for(let i = 1; i < km.length-1; i++) if(km[i-1] + 1 === km[i+1] - 1) km[i] = km[i-1] + 1;
+  return leidas.map((f, i) => ({ km: km[i], monto: Number(f[1].texto) / 100, duda: f[1].duda || !/^\d{6,9}$/.test(f[1].texto) })).filter(f => f.km > 0);
+}
+/* Lee una hoja de tarifa (tabla con líneas negras: KM | importe | KM | importe...) dibujada en un canvas */
+const GW=10, GH=16;
+function lineasTarifa(prof, umbral){ const g=[]; let ini=-1;
+  for(let i=0;i<=prof.length;i++){ const on=i<prof.length&&prof[i]>umbral; if(on&&ini<0) ini=i; if(!on&&ini>=0){ g.push([ini,i-1]); ini=-1; } }
+  return g; }
+function glifosCelda(L,W,xa,xb,ya,yb){
+  const w=xb-xa,h=yb-ya; if(w<5||h<5) return [];
+  // el fondo cambia por la marca de agua: se compara cada punto con lo más claro de su entorno
+  const R=Math.max(2,Math.round(h*.17)),t=new Float32Array(w*h),f=new Float32Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){ let m=1; for(let k=Math.max(0,x-R);k<=Math.min(w-1,x+R);k++) m=Math.max(m,L[(ya+y)*W+xa+k]); f[y*w+x]=m; }
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){ let m=1; for(let k=Math.max(0,y-R);k<=Math.min(h-1,y+R);k++) m=Math.max(m,f[k*w+x]); t[y*w+x]=1-L[(ya+y)*W+xa+x]/m; }
+  const ord=Float32Array.from(t).sort(),tope=ord[Math.floor(ord.length*.997)]; if(tope<.2) return [];
+  for(let i=0;i<w*h;i++) t[i]=Math.min(1,t[i]/tope);
+  const vis=new Uint8Array(w*h), comps=[];
+  for(let i=0;i<w*h;i++){ if(vis[i]||t[i]<.5) continue;
+    const pila=[i],pix=[]; vis[i]=1; let x0=w,x1=0,y0=h,y1=0;
+    while(pila.length){ const k=pila.pop(),x=k%w,y=(k-x)/w; pix.push(k); if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+      for(let dy=-1;dy<2;dy++)for(let dx=-1;dx<2;dx++){ const X=x+dx,Y=y+dy; if(X<0||Y<0||X>=w||Y>=h) continue; const q=Y*w+X; if(!vis[q]&&t[q]>=.5){vis[q]=1;pila.push(q);} } }
+    comps.push({x0,x1,y0,y1}); }
+  const alto=Math.max(0,...comps.map(c=>c.y1-c.y0+1));
+  if(alto<6) return [];
+  return comps.filter(c=>c.y1-c.y0+1>alto*.75).sort((a,b)=>a.x0-b.x0).map(c=>{
+    const cw=c.x1-c.x0+1,ch=c.y1-c.y0+1,g=new Float32Array(GW*GH+1);
+    for(let gy=0;gy<GH;gy++)for(let gx=0;gx<GW;gx++){ let s=0,n=0;
+      for(let a=0;a<3;a++)for(let b=0;b<3;b++){ const fx=c.x0+(gx+(b+.5)/3)/GW*cw-.5, fy=c.y0+(gy+(a+.5)/3)/GH*ch-.5;
+        const X=Math.max(0,Math.min(w-2,Math.floor(fx))),Y=Math.max(0,Math.min(h-2,Math.floor(fy))),u=Math.max(0,Math.min(1,fx-X)),v=Math.max(0,Math.min(1,fy-Y));
+        s+=(t[Y*w+X]*(1-u)+t[Y*w+X+1]*u)*(1-v)+(t[(Y+1)*w+X]*(1-u)+t[(Y+1)*w+X+1]*u)*v; n++; }
+      g[gy*GW+gx]=s/n; }
+    g[GW*GH]=cw/ch*4; return g; });
+}
+function celdasHoja(cv){
+  const W=cv.width,H=cv.height,d=cv.getContext("2d").getImageData(0,0,W,H).data,L=new Uint8Array(W*H);
+  for(let i=0;i<W*H;i++) L[i]=(d[4*i]*299+d[4*i+1]*587+d[4*i+2]*114)/1000;
+  const py=new Float32Array(H); for(let y=0;y<H;y++){let n=0;for(let x=0;x<W;x++) if(L[y*W+x]<120)n++; py[y]=n/W;}
+  const ys=lineasTarifa(py,.8); if(ys.length<3) return [];
+  const y0=ys[0][0],y1=ys[ys.length-1][1],px=new Float32Array(W);
+  for(let x=0;x<W;x++){let n=0;for(let y=y0;y<=y1;y++) if(L[y*W+x]<120)n++; px[x]=n/(y1-y0+1);}
+  const xs=lineasTarifa(px,.8),out=[];
+  for(let c=0;c+2<xs.length;c+=2) for(let r=1;r+1<ys.length;r++){
+    const ya=ys[r][1]+3,yb=ys[r+1][0]-2;
+    out.push([glifosCelda(L,W,xs[c][1]+3,xs[c+1][0]-2,ya,yb), glifosCelda(L,W,xs[c+1][1]+3,xs[c+2][0]-2,ya,yb)]); }
+  return out;
+}
+function clasificar(g,plant){ let m=1e9,k="?"; for(const [dig,p] of plant){ let s=0; for(let i=0;i<g.length;i++){const e=g[i]-p[i]; s+=e*e;} if(s<m){m=s;k=dig;} } return [k,m]; }
+
+// Forma de cada número en la tabla de ATCADe: [km en negrita, importes]
+const PLANTILLAS_TARIFA = [[["0",[0.08,0.18,0.4,0.62,0.72,0.72,0.61,0.38,0.16,0.08,0.15,0.43,0.74,0.85,0.85,0.86,0.86,0.72,0.39,0.12,0.29,0.69,0.88,0.76,0.58,0.59,0.78,0.89,0.66,0.25,0.46,0.85,0.83,0.49,0.25,0.26,0.52,0.86,0.84,0.42,0.61,0.9,0.7,0.26,0.09,0.09,0.28,0.75,0.92,0.58,0.72,0.91,0.58,0.16,0.08,0.07,0.16,0.64,0.93,0.69,0.78,0.9,0.51,0.13,0.09,0.08,0.12,0.57,0.92,0.75,0.81,0.89,0.48,0.11,0.08,0.08,0.12,0.54,0.91,0.78,0.81,0.89,0.48,0.11,0.08,0.08,0.12,0.54,0.91,0.78,0.78,0.9,0.51,0.13,0.09,0.08,0.13,0.57,0.92,0.76,0.72,0.91,0.58,0.16,0.08,0.08,0.16,0.64,0.93,0.69,0.61,0.91,0.7,0.26,0.09,0.09,0.28,0.75,0.91,0.58,0.46,0.85,0.83,0.48,0.25,0.26,0.51,0.86,0.84,0.43,0.29,0.7,0.88,0.76,0.58,0.58,0.78,0.89,0.67,0.26,0.15,0.44,0.74,0.85,0.85,0.85,0.85,0.73,0.41,0.13,0.08,0.19,0.41,0.63,0.73,0.73,0.61,0.39,0.17,0.08,3.25]],["1",[0.08,0.1,0.17,0.33,0.53,0.68,0.75,0.76,0.7,0.53,0.11,0.22,0.4,0.63,0.81,0.91,0.95,0.95,0.86,0.65,0.3,0.5,0.71,0.86,0.9,0.93,0.96,0.97,0.89,0.68,0.52,0.74,0.87,0.85,0.75,0.77,0.9,0.96,0.89,0.68,0.55,0.73,0.77,0.62,0.47,0.56,0.82,0.95,0.89,0.68,0.34,0.45,0.46,0.31,0.23,0.42,0.79,0.94,0.89,0.68,0.12,0.16,0.16,0.12,0.14,0.41,0.8,0.95,0.9,0.68,0.07,0.07,0.07,0.07,0.13,0.41,0.8,0.95,0.89,0.68,0.07,0.07,0.07,0.07,0.13,0.41,0.79,0.94,0.89,0.68,0.07,0.07,0.07,0.07,0.13,0.41,0.8,0.94,0.89,0.68,0.08,0.07,0.07,0.08,0.14,0.41,0.8,0.95,0.89,0.68,0.09,0.08,0.08,0.08,0.14,0.41,0.8,0.94,0.89,0.68,0.08,0.08,0.08,0.09,0.14,0.41,0.79,0.94,0.89,0.68,0.08,0.08,0.08,0.08,0.13,0.41,0.79,0.94,0.89,0.67,0.08,0.08,0.07,0.08,0.14,0.41,0.77,0.91,0.86,0.65,0.08,0.08,0.08,0.09,0.14,0.34,0.61,0.72,0.68,0.53,1.93]],["2",[0.13,0.28,0.5,0.66,0.73,0.73,0.63,0.44,0.22,0.08,0.31,0.61,0.8,0.85,0.85,0.87,0.88,0.77,0.51,0.18,0.57,0.83,0.83,0.66,0.55,0.61,0.83,0.92,0.76,0.35,0.65,0.8,0.6,0.33,0.22,0.29,0.61,0.91,0.88,0.5,0.45,0.52,0.31,0.12,0.09,0.13,0.44,0.88,0.92,0.59,0.18,0.22,0.13,0.08,0.08,0.13,0.44,0.88,0.91,0.58,0.09,0.1,0.09,0.08,0.09,0.22,0.6,0.91,0.86,0.47,0.09,0.09,0.08,0.08,0.16,0.43,0.8,0.92,0.73,0.3,0.09,0.08,0.08,0.15,0.38,0.72,0.91,0.82,0.49,0.16,0.09,0.08,0.14,0.36,0.68,0.89,0.85,0.58,0.25,0.09,0.08,0.13,0.34,0.66,0.88,0.87,0.61,0.3,0.12,0.08,0.13,0.32,0.64,0.87,0.87,0.64,0.33,0.14,0.09,0.09,0.3,0.61,0.86,0.93,0.76,0.46,0.26,0.2,0.2,0.18,0.54,0.84,0.96,0.93,0.76,0.58,0.51,0.51,0.51,0.41,0.68,0.91,0.95,0.94,0.9,0.86,0.85,0.85,0.83,0.67,0.58,0.73,0.75,0.76,0.76,0.75,0.75,0.74,0.73,0.6,2.86]],["3",[0.48,0.7,0.75,0.75,0.76,0.76,0.76,0.76,0.7,0.43,0.53,0.8,0.85,0.86,0.86,0.89,0.93,0.94,0.85,0.49,0.33,0.49,0.51,0.51,0.55,0.72,0.91,0.93,0.73,0.35,0.15,0.19,0.19,0.23,0.4,0.71,0.89,0.77,0.45,0.18,0.09,0.09,0.12,0.27,0.57,0.83,0.8,0.5,0.21,0.09,0.09,0.09,0.22,0.53,0.83,0.91,0.68,0.32,0.13,0.09,0.09,0.11,0.35,0.73,0.92,0.92,0.75,0.52,0.31,0.14,0.09,0.11,0.36,0.69,0.8,0.84,0.89,0.85,0.64,0.29,0.09,0.1,0.23,0.39,0.43,0.49,0.69,0.9,0.86,0.54,0.08,0.08,0.11,0.14,0.14,0.18,0.38,0.8,0.93,0.72,0.11,0.13,0.09,0.08,0.09,0.09,0.23,0.72,0.93,0.8,0.32,0.37,0.21,0.11,0.09,0.1,0.26,0.74,0.93,0.78,0.58,0.69,0.5,0.29,0.23,0.26,0.48,0.84,0.92,0.68,0.65,0.85,0.79,0.64,0.55,0.6,0.77,0.91,0.82,0.48,0.42,0.69,0.82,0.85,0.85,0.86,0.87,0.8,0.57,0.25,0.17,0.34,0.54,0.68,0.73,0.72,0.64,0.47,0.26,0.11,2.89]],["4",[0.08,0.08,0.08,0.08,0.21,0.55,0.75,0.68,0.32,0.1,0.08,0.08,0.08,0.11,0.41,0.8,0.94,0.84,0.37,0.1,0.08,0.09,0.09,0.25,0.65,0.89,0.95,0.87,0.38,0.1,0.09,0.09,0.14,0.46,0.8,0.8,0.88,0.87,0.38,0.1,0.09,0.1,0.29,0.68,0.77,0.59,0.82,0.87,0.38,0.1,0.09,0.17,0.51,0.8,0.59,0.4,0.78,0.87,0.38,0.1,0.1,0.33,0.72,0.74,0.35,0.3,0.79,0.86,0.37,0.1,0.19,0.56,0.81,0.53,0.17,0.28,0.79,0.87,0.37,0.1,0.37,0.76,0.74,0.34,0.14,0.32,0.79,0.87,0.41,0.13,0.58,0.89,0.81,0.58,0.52,0.63,0.88,0.92,0.67,0.43,0.69,0.94,0.92,0.88,0.87,0.9,0.96,0.97,0.89,0.69,0.55,0.72,0.73,0.73,0.73,0.79,0.93,0.95,0.81,0.59,0.29,0.37,0.37,0.36,0.37,0.51,0.85,0.9,0.57,0.32,0.11,0.12,0.12,0.12,0.13,0.32,0.79,0.87,0.41,0.14,0.07,0.07,0.08,0.07,0.08,0.28,0.76,0.83,0.37,0.1,0.07,0.07,0.07,0.07,0.08,0.23,0.6,0.67,0.32,0.1,3.4]],["5",[0.43,0.71,0.77,0.77,0.77,0.77,0.76,0.76,0.65,0.31,0.52,0.89,0.93,0.87,0.86,0.86,0.85,0.84,0.72,0.33,0.53,0.9,0.84,0.6,0.52,0.51,0.51,0.5,0.44,0.21,0.53,0.89,0.76,0.34,0.2,0.19,0.2,0.2,0.18,0.12,0.54,0.89,0.74,0.31,0.2,0.2,0.19,0.15,0.1,0.08,0.53,0.9,0.81,0.54,0.53,0.56,0.51,0.37,0.2,0.1,0.52,0.89,0.91,0.81,0.85,0.89,0.87,0.73,0.46,0.19,0.44,0.8,0.87,0.76,0.69,0.73,0.86,0.91,0.74,0.37,0.26,0.49,0.54,0.41,0.31,0.36,0.61,0.89,0.88,0.55,0.11,0.18,0.2,0.15,0.12,0.14,0.37,0.79,0.92,0.67,0.11,0.14,0.1,0.08,0.08,0.08,0.26,0.73,0.92,0.72,0.31,0.4,0.23,0.1,0.08,0.1,0.31,0.76,0.92,0.69,0.56,0.72,0.52,0.29,0.22,0.27,0.52,0.85,0.9,0.58,0.61,0.85,0.8,0.64,0.55,0.6,0.79,0.92,0.79,0.42,0.39,0.68,0.83,0.86,0.86,0.87,0.88,0.79,0.54,0.23,0.16,0.33,0.54,0.69,0.75,0.74,0.65,0.46,0.24,0.1,2.97]],["6",[0.08,0.15,0.35,0.57,0.72,0.76,0.7,0.53,0.29,0.11,0.12,0.36,0.68,0.84,0.86,0.85,0.86,0.83,0.61,0.24,0.24,0.63,0.87,0.8,0.61,0.54,0.64,0.8,0.69,0.29,0.41,0.81,0.84,0.53,0.27,0.21,0.29,0.46,0.42,0.2,0.56,0.89,0.72,0.34,0.2,0.21,0.21,0.24,0.18,0.1,0.67,0.91,0.67,0.43,0.5,0.57,0.53,0.4,0.21,0.1,0.75,0.92,0.77,0.7,0.82,0.88,0.88,0.76,0.48,0.18,0.79,0.96,0.89,0.78,0.69,0.7,0.84,0.92,0.76,0.35,0.8,0.95,0.81,0.52,0.32,0.33,0.56,0.87,0.9,0.55,0.78,0.92,0.65,0.25,0.12,0.12,0.3,0.76,0.94,0.68,0.73,0.91,0.6,0.17,0.08,0.08,0.19,0.7,0.94,0.72,0.64,0.91,0.69,0.26,0.09,0.08,0.25,0.74,0.93,0.68,0.49,0.86,0.83,0.49,0.25,0.24,0.47,0.84,0.9,0.55,0.32,0.71,0.89,0.77,0.59,0.58,0.76,0.91,0.78,0.37,0.16,0.45,0.74,0.86,0.86,0.86,0.88,0.79,0.52,0.19,0.08,0.19,0.41,0.62,0.73,0.74,0.66,0.46,0.23,0.1,3.15]],["7",[0.58,0.73,0.75,0.75,0.75,0.76,0.76,0.76,0.73,0.57,0.66,0.83,0.85,0.85,0.86,0.86,0.88,0.94,0.92,0.69,0.41,0.51,0.51,0.52,0.51,0.52,0.67,0.89,0.92,0.62,0.17,0.2,0.19,0.2,0.2,0.25,0.56,0.88,0.86,0.46,0.09,0.08,0.08,0.09,0.09,0.23,0.64,0.91,0.74,0.3,0.08,0.08,0.08,0.08,0.11,0.38,0.8,0.9,0.56,0.17,0.08,0.08,0.08,0.08,0.18,0.57,0.9,0.81,0.37,0.11,0.08,0.08,0.08,0.1,0.32,0.75,0.92,0.65,0.23,0.09,0.08,0.08,0.08,0.16,0.5,0.87,0.86,0.46,0.14,0.08,0.08,0.08,0.09,0.27,0.69,0.92,0.73,0.3,0.1,0.08,0.08,0.08,0.14,0.44,0.83,0.9,0.55,0.18,0.08,0.09,0.08,0.09,0.23,0.63,0.91,0.8,0.37,0.12,0.08,0.09,0.08,0.12,0.37,0.79,0.92,0.64,0.23,0.09,0.08,0.08,0.08,0.19,0.55,0.89,0.85,0.47,0.14,0.08,0.08,0.08,0.1,0.3,0.71,0.89,0.71,0.3,0.09,0.08,0.08,0.08,0.13,0.34,0.65,0.71,0.49,0.18,0.08,0.08,0.08,0.08,2.89]],["8",[0.11,0.26,0.48,0.66,0.74,0.74,0.66,0.48,0.26,0.11,0.23,0.56,0.8,0.87,0.85,0.85,0.87,0.8,0.56,0.23,0.39,0.79,0.89,0.73,0.56,0.55,0.72,0.89,0.79,0.4,0.5,0.88,0.81,0.46,0.23,0.23,0.45,0.81,0.88,0.51,0.52,0.89,0.76,0.34,0.1,0.1,0.33,0.76,0.89,0.53,0.44,0.83,0.82,0.48,0.24,0.24,0.47,0.82,0.84,0.45,0.29,0.69,0.89,0.77,0.62,0.61,0.77,0.89,0.71,0.3,0.2,0.58,0.9,0.94,0.9,0.9,0.94,0.9,0.61,0.22,0.33,0.71,0.9,0.83,0.71,0.7,0.82,0.9,0.73,0.36,0.54,0.86,0.82,0.53,0.33,0.33,0.5,0.8,0.87,0.58,0.68,0.91,0.69,0.28,0.12,0.12,0.25,0.66,0.91,0.72,0.72,0.91,0.67,0.24,0.09,0.09,0.21,0.63,0.91,0.76,0.65,0.91,0.78,0.43,0.24,0.23,0.4,0.75,0.91,0.69,0.5,0.84,0.89,0.73,0.57,0.56,0.7,0.88,0.85,0.53,0.29,0.61,0.82,0.87,0.86,0.86,0.87,0.83,0.63,0.31,0.12,0.29,0.51,0.67,0.73,0.74,0.68,0.53,0.32,0.13,3.08]],["9",[0.11,0.27,0.49,0.66,0.73,0.71,0.58,0.37,0.16,0.08,0.25,0.57,0.8,0.87,0.86,0.86,0.85,0.69,0.39,0.13,0.46,0.81,0.88,0.72,0.57,0.6,0.79,0.87,0.65,0.26,0.62,0.9,0.77,0.41,0.23,0.27,0.52,0.85,0.82,0.42,0.72,0.91,0.65,0.21,0.09,0.1,0.29,0.73,0.89,0.57,0.73,0.92,0.65,0.21,0.09,0.1,0.24,0.69,0.91,0.67,0.65,0.91,0.77,0.4,0.21,0.22,0.43,0.78,0.93,0.72,0.49,0.84,0.89,0.72,0.58,0.59,0.72,0.89,0.95,0.74,0.28,0.62,0.85,0.9,0.88,0.84,0.75,0.83,0.93,0.73,0.13,0.31,0.51,0.63,0.65,0.57,0.48,0.71,0.91,0.69,0.08,0.13,0.2,0.26,0.28,0.22,0.3,0.72,0.9,0.62,0.13,0.23,0.23,0.14,0.12,0.14,0.38,0.8,0.87,0.5,0.26,0.51,0.51,0.31,0.22,0.31,0.61,0.88,0.77,0.35,0.36,0.73,0.81,0.64,0.55,0.64,0.84,0.85,0.57,0.21,0.29,0.63,0.83,0.86,0.85,0.86,0.83,0.64,0.32,0.11,0.14,0.32,0.54,0.69,0.74,0.7,0.54,0.31,0.13,0.08,3.14]]],[["0",[0.04,0.13,0.34,0.57,0.69,0.69,0.58,0.36,0.14,0.04,0.09,0.35,0.67,0.77,0.74,0.74,0.77,0.68,0.38,0.1,0.22,0.61,0.78,0.55,0.34,0.33,0.53,0.77,0.63,0.24,0.37,0.76,0.66,0.27,0.08,0.08,0.25,0.63,0.77,0.4,0.52,0.8,0.48,0.1,0.04,0.04,0.09,0.45,0.79,0.55,0.62,0.79,0.35,0.05,0.04,0.04,0.05,0.32,0.77,0.65,0.68,0.76,0.28,0.04,0.03,0.03,0.04,0.25,0.73,0.7,0.71,0.74,0.25,0.04,0.03,0.03,0.04,0.23,0.72,0.73,0.71,0.74,0.25,0.04,0.03,0.03,0.04,0.22,0.72,0.73,0.68,0.76,0.28,0.04,0.03,0.03,0.04,0.25,0.73,0.7,0.62,0.79,0.35,0.05,0.04,0.04,0.05,0.32,0.77,0.65,0.52,0.8,0.48,0.1,0.04,0.04,0.09,0.44,0.79,0.55,0.37,0.76,0.66,0.26,0.08,0.08,0.24,0.63,0.77,0.41,0.22,0.62,0.78,0.55,0.34,0.33,0.53,0.77,0.63,0.24,0.09,0.36,0.67,0.77,0.74,0.74,0.77,0.69,0.38,0.11,0.04,0.13,0.35,0.57,0.69,0.69,0.58,0.37,0.14,0.04,3.18]],["1",[0.04,0.08,0.15,0.3,0.46,0.62,0.7,0.73,0.63,0.48,0.1,0.22,0.39,0.58,0.74,0.84,0.9,0.91,0.79,0.59,0.32,0.5,0.68,0.75,0.78,0.77,0.82,0.88,0.79,0.61,0.54,0.7,0.77,0.66,0.55,0.53,0.67,0.84,0.78,0.61,0.51,0.59,0.57,0.39,0.27,0.34,0.58,0.83,0.78,0.61,0.26,0.28,0.24,0.14,0.12,0.28,0.56,0.83,0.78,0.61,0.06,0.06,0.05,0.04,0.09,0.28,0.57,0.83,0.78,0.61,0.03,0.03,0.03,0.03,0.09,0.28,0.56,0.83,0.78,0.61,0.03,0.03,0.03,0.03,0.08,0.27,0.56,0.83,0.78,0.61,0.02,0.02,0.02,0.03,0.08,0.27,0.56,0.83,0.78,0.61,0.02,0.02,0.02,0.02,0.08,0.27,0.56,0.83,0.78,0.61,0.02,0.02,0.02,0.03,0.08,0.27,0.56,0.83,0.78,0.61,0.03,0.03,0.03,0.03,0.08,0.27,0.56,0.83,0.78,0.61,0.03,0.02,0.03,0.03,0.08,0.27,0.56,0.83,0.78,0.61,0.03,0.02,0.02,0.03,0.09,0.28,0.56,0.81,0.77,0.6,0.03,0.03,0.03,0.03,0.08,0.23,0.44,0.64,0.61,0.48,1.72]],["2",[0.09,0.25,0.46,0.63,0.71,0.69,0.59,0.4,0.19,0.06,0.3,0.59,0.75,0.76,0.75,0.75,0.79,0.73,0.47,0.17,0.55,0.79,0.68,0.44,0.31,0.35,0.56,0.8,0.72,0.34,0.58,0.66,0.39,0.15,0.07,0.09,0.3,0.69,0.82,0.48,0.34,0.34,0.15,0.05,0.04,0.05,0.18,0.59,0.84,0.54,0.09,0.09,0.04,0.03,0.05,0.05,0.19,0.61,0.83,0.53,0.03,0.03,0.03,0.03,0.04,0.09,0.33,0.72,0.79,0.43,0.03,0.03,0.04,0.03,0.07,0.23,0.57,0.81,0.66,0.27,0.03,0.03,0.04,0.06,0.2,0.51,0.78,0.74,0.41,0.13,0.03,0.03,0.06,0.2,0.49,0.76,0.76,0.47,0.18,0.05,0.03,0.05,0.19,0.49,0.76,0.77,0.5,0.21,0.07,0.04,0.06,0.2,0.48,0.75,0.77,0.52,0.23,0.07,0.04,0.03,0.19,0.46,0.74,0.79,0.55,0.25,0.09,0.06,0.05,0.05,0.42,0.74,0.89,0.76,0.49,0.32,0.29,0.29,0.28,0.23,0.63,0.88,0.92,0.84,0.76,0.73,0.73,0.73,0.72,0.56,0.56,0.73,0.74,0.73,0.73,0.73,0.72,0.72,0.71,0.55,2.74]],["3",[0.45,0.68,0.73,0.73,0.74,0.74,0.74,0.75,0.68,0.41,0.45,0.69,0.73,0.73,0.73,0.76,0.86,0.91,0.79,0.43,0.19,0.28,0.29,0.29,0.34,0.53,0.77,0.81,0.57,0.25,0.05,0.06,0.06,0.13,0.32,0.59,0.72,0.56,0.28,0.1,0.03,0.04,0.1,0.31,0.61,0.77,0.63,0.32,0.11,0.04,0.03,0.05,0.22,0.6,0.86,0.86,0.63,0.35,0.16,0.06,0.03,0.07,0.31,0.71,0.86,0.85,0.79,0.66,0.42,0.15,0.03,0.06,0.22,0.45,0.51,0.56,0.7,0.84,0.71,0.35,0.03,0.04,0.08,0.13,0.13,0.18,0.36,0.69,0.84,0.55,0.03,0.03,0.04,0.04,0.04,0.05,0.15,0.5,0.84,0.67,0.05,0.04,0.03,0.03,0.04,0.04,0.08,0.4,0.81,0.71,0.23,0.22,0.09,0.04,0.04,0.04,0.11,0.44,0.82,0.68,0.51,0.54,0.29,0.11,0.06,0.09,0.25,0.6,0.83,0.58,0.63,0.78,0.6,0.39,0.3,0.35,0.54,0.78,0.75,0.4,0.41,0.67,0.76,0.75,0.74,0.75,0.78,0.74,0.5,0.19,0.14,0.32,0.52,0.65,0.71,0.69,0.59,0.41,0.2,0.06,2.8]],["4",[0.02,0.02,0.03,0.04,0.13,0.45,0.71,0.63,0.25,0.05,0.03,0.03,0.03,0.06,0.28,0.7,0.91,0.79,0.29,0.05,0.03,0.03,0.04,0.14,0.52,0.79,0.87,0.8,0.3,0.05,0.03,0.03,0.07,0.32,0.69,0.68,0.75,0.79,0.3,0.05,0.03,0.04,0.16,0.55,0.71,0.45,0.66,0.79,0.3,0.05,0.04,0.08,0.35,0.72,0.56,0.26,0.62,0.79,0.3,0.05,0.05,0.19,0.58,0.71,0.32,0.17,0.63,0.79,0.3,0.05,0.09,0.39,0.73,0.53,0.14,0.15,0.63,0.79,0.3,0.05,0.22,0.61,0.69,0.29,0.06,0.14,0.62,0.79,0.3,0.05,0.42,0.73,0.52,0.15,0.07,0.17,0.63,0.79,0.32,0.08,0.63,0.85,0.63,0.45,0.44,0.49,0.76,0.86,0.58,0.36,0.71,0.89,0.83,0.8,0.8,0.81,0.89,0.93,0.83,0.62,0.5,0.61,0.62,0.63,0.63,0.66,0.83,0.89,0.71,0.5,0.16,0.18,0.18,0.18,0.19,0.28,0.68,0.81,0.41,0.17,0.04,0.04,0.03,0.04,0.04,0.14,0.62,0.78,0.3,0.06,0.03,0.03,0.03,0.03,0.03,0.12,0.5,0.62,0.25,0.05,3.29]],["5",[0.45,0.7,0.74,0.73,0.74,0.73,0.73,0.73,0.61,0.32,0.57,0.86,0.82,0.73,0.73,0.73,0.73,0.73,0.61,0.31,0.58,0.81,0.56,0.32,0.28,0.28,0.28,0.29,0.25,0.13,0.58,0.79,0.43,0.11,0.05,0.06,0.05,0.05,0.05,0.04,0.59,0.8,0.43,0.15,0.13,0.14,0.13,0.09,0.05,0.03,0.58,0.8,0.55,0.39,0.45,0.48,0.42,0.3,0.15,0.06,0.55,0.84,0.74,0.68,0.75,0.79,0.76,0.65,0.41,0.16,0.45,0.75,0.74,0.59,0.52,0.55,0.69,0.82,0.71,0.36,0.23,0.39,0.37,0.23,0.14,0.16,0.35,0.67,0.83,0.56,0.07,0.11,0.1,0.06,0.04,0.05,0.14,0.48,0.83,0.68,0.05,0.05,0.04,0.03,0.04,0.04,0.08,0.38,0.81,0.72,0.23,0.21,0.09,0.04,0.04,0.04,0.1,0.42,0.82,0.71,0.51,0.53,0.29,0.11,0.06,0.08,0.23,0.58,0.84,0.62,0.63,0.77,0.6,0.39,0.3,0.34,0.52,0.76,0.78,0.45,0.41,0.67,0.76,0.75,0.74,0.75,0.78,0.75,0.54,0.23,0.14,0.32,0.51,0.65,0.71,0.7,0.61,0.44,0.23,0.08,2.76]],["6",[0.03,0.09,0.28,0.5,0.66,0.71,0.66,0.5,0.28,0.1,0.07,0.29,0.61,0.76,0.75,0.73,0.75,0.76,0.59,0.25,0.18,0.55,0.79,0.64,0.39,0.3,0.38,0.59,0.61,0.3,0.33,0.74,0.73,0.35,0.12,0.06,0.11,0.25,0.31,0.17,0.49,0.82,0.57,0.19,0.14,0.16,0.14,0.12,0.1,0.05,0.62,0.83,0.49,0.3,0.42,0.49,0.46,0.33,0.17,0.06,0.69,0.84,0.61,0.58,0.72,0.78,0.78,0.69,0.44,0.16,0.73,0.9,0.76,0.64,0.54,0.51,0.64,0.81,0.73,0.37,0.74,0.9,0.67,0.36,0.17,0.14,0.28,0.62,0.83,0.57,0.73,0.85,0.48,0.13,0.05,0.05,0.1,0.41,0.81,0.68,0.68,0.83,0.43,0.07,0.04,0.05,0.06,0.32,0.78,0.72,0.58,0.85,0.53,0.13,0.04,0.04,0.07,0.36,0.79,0.69,0.43,0.81,0.71,0.31,0.1,0.07,0.18,0.53,0.82,0.6,0.25,0.65,0.82,0.61,0.37,0.32,0.47,0.73,0.77,0.42,0.11,0.38,0.68,0.78,0.75,0.75,0.77,0.75,0.54,0.22,0.04,0.13,0.34,0.56,0.68,0.71,0.63,0.45,0.23,0.07,3]],["7",[0.55,0.72,0.73,0.73,0.73,0.74,0.73,0.73,0.73,0.56,0.56,0.72,0.73,0.73,0.73,0.73,0.74,0.84,0.9,0.68,0.23,0.29,0.28,0.28,0.29,0.29,0.39,0.68,0.84,0.58,0.05,0.05,0.05,0.05,0.05,0.08,0.29,0.68,0.77,0.42,0.03,0.03,0.03,0.03,0.03,0.11,0.43,0.78,0.67,0.26,0.03,0.03,0.03,0.03,0.05,0.22,0.62,0.81,0.5,0.14,0.02,0.02,0.03,0.03,0.09,0.38,0.77,0.73,0.32,0.07,0.02,0.03,0.03,0.04,0.18,0.57,0.83,0.58,0.17,0.04,0.02,0.03,0.03,0.07,0.33,0.74,0.78,0.39,0.09,0.03,0.03,0.03,0.03,0.14,0.52,0.83,0.65,0.22,0.05,0.03,0.03,0.03,0.05,0.28,0.7,0.81,0.46,0.11,0.03,0.03,0.03,0.03,0.12,0.47,0.82,0.71,0.28,0.06,0.03,0.03,0.03,0.05,0.23,0.65,0.83,0.54,0.15,0.03,0.03,0.03,0.03,0.1,0.4,0.79,0.75,0.35,0.07,0.03,0.03,0.04,0.05,0.19,0.58,0.83,0.6,0.2,0.04,0.03,0.03,0.04,0.06,0.23,0.56,0.66,0.39,0.1,0.03,0.03,0.03,0.03,2.74]],["8",[0.07,0.24,0.47,0.65,0.72,0.72,0.64,0.47,0.25,0.08,0.21,0.56,0.77,0.78,0.74,0.74,0.77,0.77,0.57,0.23,0.4,0.78,0.75,0.47,0.31,0.3,0.46,0.74,0.78,0.42,0.51,0.84,0.6,0.19,0.06,0.06,0.18,0.57,0.83,0.53,0.51,0.83,0.55,0.14,0.04,0.04,0.13,0.52,0.82,0.53,0.41,0.77,0.66,0.31,0.16,0.16,0.3,0.64,0.78,0.43,0.24,0.63,0.8,0.66,0.54,0.54,0.65,0.79,0.64,0.26,0.17,0.55,0.85,0.88,0.84,0.84,0.88,0.85,0.55,0.18,0.33,0.69,0.8,0.65,0.53,0.52,0.65,0.8,0.69,0.33,0.55,0.81,0.6,0.28,0.15,0.15,0.29,0.6,0.81,0.55,0.68,0.81,0.4,0.1,0.05,0.05,0.1,0.4,0.8,0.68,0.71,0.8,0.36,0.06,0.04,0.04,0.06,0.36,0.79,0.71,0.65,0.83,0.5,0.17,0.07,0.07,0.17,0.5,0.83,0.65,0.5,0.81,0.72,0.46,0.31,0.31,0.46,0.72,0.81,0.5,0.27,0.6,0.78,0.78,0.75,0.75,0.78,0.78,0.6,0.28,0.09,0.26,0.48,0.64,0.71,0.71,0.64,0.49,0.27,0.09,2.98]],["9",[0.08,0.25,0.48,0.65,0.72,0.69,0.56,0.34,0.13,0.04,0.24,0.57,0.76,0.76,0.74,0.76,0.78,0.67,0.36,0.1,0.46,0.79,0.69,0.42,0.3,0.36,0.59,0.79,0.62,0.24,0.64,0.81,0.46,0.14,0.06,0.1,0.3,0.68,0.78,0.4,0.72,0.78,0.32,0.05,0.05,0.04,0.13,0.52,0.82,0.55,0.71,0.79,0.36,0.07,0.05,0.05,0.13,0.49,0.84,0.65,0.6,0.83,0.56,0.23,0.13,0.16,0.32,0.63,0.88,0.7,0.41,0.76,0.78,0.6,0.5,0.52,0.6,0.75,0.89,0.72,0.18,0.47,0.72,0.81,0.81,0.74,0.59,0.62,0.84,0.7,0.06,0.18,0.35,0.47,0.49,0.42,0.3,0.47,0.82,0.67,0.03,0.06,0.1,0.12,0.13,0.12,0.15,0.5,0.84,0.59,0.07,0.14,0.1,0.04,0.03,0.04,0.2,0.63,0.83,0.47,0.21,0.42,0.33,0.12,0.06,0.13,0.41,0.77,0.74,0.33,0.33,0.68,0.65,0.4,0.31,0.41,0.68,0.8,0.54,0.18,0.25,0.6,0.77,0.76,0.74,0.76,0.77,0.61,0.29,0.08,0.09,0.27,0.49,0.65,0.71,0.66,0.5,0.27,0.1,0.03,3.02]]]];
 
 function abrirBuscarTransporte(){
   document.getElementById("btChofer").value = "";

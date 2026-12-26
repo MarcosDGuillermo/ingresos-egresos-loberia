@@ -657,6 +657,18 @@
   .egreso-ruta-origen.acopio{ background: var(--steel-soft); color: var(--steel); }
   .egreso-ruta-origen.campo{ background: var(--green-soft); color: var(--green); }
 
+  /* ---------- Directos a puerto (egresos con origen Campo) dentro de Ingresos ---------- */
+  .directos-titulo{
+    margin: 22px 0 10px;
+    font-family:'Space Grotesk', sans-serif;
+    font-size:15px;
+    font-weight:700;
+    color: var(--green);
+  }
+  .directos-titulo span{ font-family:'Inter', sans-serif; font-size:12.5px; font-weight:400; color: var(--ink-soft); }
+  .directo{ border-left:4px solid var(--green); }
+  .directo-tag{ background: var(--green-soft); color: var(--green); }
+
   .card-actions{
     margin-top:16px;
     display:flex;
@@ -897,6 +909,7 @@
   <input type="text" id="buscador" class="search-input" placeholder="Buscar por cliente, campo o chofer…" oninput="render()">
   <button id="btnSoloPurgados" class="btn-ghost" onclick="toggleSoloPurgados()" style="white-space:nowrap;">🔄 Solo purgados</button>
   <button id="btnSoloSinCP" class="btn-ghost" onclick="toggleSoloSinCartaPorte()" style="white-space:nowrap;">⚠️ Solo sin carta de porte</button>
+  <button id="btnSoloDirectos" class="btn-ghost" onclick="toggleSoloDirectos()" style="white-space:nowrap;">🌾 Solo directos a puerto</button>
 </div>
 
 <div class="toolbar filters-row" id="cerealFiltroRow">
@@ -1441,6 +1454,7 @@ let vistaModo = "tarjetas";
 let cerealFiltro = "Todos";
 let soloPurgados = false;
 let soloSinCartaPorte = false;
+let soloDirectos = false;
 let modoApp = "ingresos";
 let plantaFiltroEgreso = "Todas";
 let origenFiltroEgreso = "Todos";
@@ -1775,6 +1789,11 @@ function toggleSoloSinCartaPorte(){
   render();
 }
 
+function toggleSoloDirectos(){
+  soloDirectos = !soloDirectos;
+  render();
+}
+
 /* Pestañas de Planta en Ingresos: "Todas" + una por cada planta conocida
    (la lista maestra Plantas, más cualquiera que ya aparezca en los datos,
    por si quedó algo cargado antes de que existiera la hoja Plantas). */
@@ -1800,7 +1819,10 @@ function poblarPlantaTabs(){
 }
 
 function poblarCerealTabs(){
-  const cerealesPresentes = [...new Set(ingresos.map(i => i.cereal).filter(Boolean))].sort();
+  const cerealesPresentes = [...new Set([
+    ...ingresos.map(i => i.cereal),
+    ...egresos.filter(eg => esDirectoAPuerto(eg) && eg.estado < 3).map(eg => eg.cereal),
+  ].filter(Boolean))].sort();
   const cont = document.getElementById("cerealTabs");
   const activo = cerealFiltro;
 
@@ -1947,16 +1969,118 @@ function render(){
     btnSinCP.style.borderColor = "";
   }
 
+  const btnDirectos = document.getElementById("btnSoloDirectos");
+  btnDirectos.textContent = `🌾 Solo directos a puerto (${egresos.filter(eg => esDirectoAPuerto(eg) && eg.estado < 3).length})`;
+  btnDirectos.style.background = soloDirectos ? "var(--green)" : "";
+  btnDirectos.style.color = soloDirectos ? "#fff" : "";
+  btnDirectos.style.borderColor = soloDirectos ? "var(--green)" : "";
+
+  const directosHtml = directosHTML(etapaFiltro, busqueda);
+  if(soloDirectos){
+    board.innerHTML = directosHtml || `<div class="empty-state">No hay camiones directos a puerto con estos filtros.</div>`;
+    return;
+  }
+
   if(visibles.length === 0){
     const motivo = busqueda ? "No hay ingresos que coincidan con la búsqueda."
       : etapaFiltro === "4" ? "Todavía no hay ingresos finalizados."
       : "No hay ingresos que coincidan con estos filtros.";
-    board.innerHTML = `<div class="empty-state">${motivo}</div>`;
+    board.innerHTML = directosHtml || `<div class="empty-state">${motivo}</div>`;
     return;
   }
 
   const renderer = vistaModo === "compacta" ? compactHTML : cardHTML;
-  board.innerHTML = visibles.map(renderer).join("");
+  board.innerHTML = visibles.map(renderer).join("") + directosHtml;
+}
+
+/* ---------- Directos a puerto ----------
+   Camiones que cargan en el campo y van derecho al puerto. Se cargan una
+   sola vez, en Egresos (origen Campo), y acá se muestran además en Ingresos.
+   No son ingresos: no entran a planta, así que no suman en los contadores
+   ni en la cola de descarga. */
+function esDirectoAPuerto(eg){
+  return eg.origen === "Campo";
+}
+
+function directosHTML(etapaFiltro, busqueda){
+  if(soloPurgados || soloSinCartaPorte) return "";
+
+  const directos = egresos
+    .filter(esDirectoAPuerto)
+    .filter(eg => plantaFiltro === "Todas" || !eg.planta || eg.planta === plantaFiltro)
+    .filter(eg => {
+      if(etapaFiltro === "pendientes") return eg.estado < 3;
+      if(etapaFiltro === "todos") return true;
+      // Calado y Descargando no existen en un directo; Finalizado es 4 en Ingresos y 3 en Egresos
+      if(etapaFiltro === "4") return eg.estado === 3;
+      return Number(etapaFiltro) < 2 && eg.estado === Number(etapaFiltro);
+    })
+    .filter(eg => cerealFiltro === "Todos" || eg.cereal === cerealFiltro)
+    .filter(eg => !busqueda || [eg.cliente, eg.chofer, eg.destino].some(v => String(v || "").toLowerCase().includes(busqueda)))
+    .sort((a,b) => {
+      if((a.estado === 3) !== (b.estado === 3)) return a.estado === 3 ? 1 : -1; // finalizados al fondo
+      return b.estado - a.estado || String(a.horaArribo || "").localeCompare(String(b.horaArribo || ""));
+    });
+  if(directos.length === 0) return "";
+
+  const renderer = vistaModo === "compacta" ? compactDirectoHTML : cardDirectoHTML;
+  return `<h3 class="directos-titulo">🌾 Directos a puerto (${directos.length}) <span>· cargan en el campo, no pasan por planta</span></h3>`
+    + directos.map(renderer).join("");
+}
+
+function detalleDirectoHTML(eg){
+  return `
+      <div class="meta-row">
+        <div class="meta-item"><span class="label">Fecha</span><span class="value mono">${eg.fecha || "—"}</span></div>
+        <div class="meta-item"><span class="label">Chofer</span><span class="value">${eg.chofer}</span></div>
+        <div class="meta-item"><span class="label">Dominio</span><span class="value mono">${eg.dominio}</span></div>
+        <div class="meta-item"><span class="label">Destino</span><span class="value">${eg.destino || "—"}</span></div>
+        <div class="meta-item"><span class="label">Cupo</span><span class="value mono">${eg.codigoCupo || "—"}</span></div>
+      </div>
+      <div class="pipeline">${pipelineEgresoHTML(eg)}</div>
+      ${eg.obs ? `<div class="parcial-note" style="background:var(--panel-2);color:var(--ink-soft)">📝 ${eg.obs}</div>` : ""}
+      <div class="card-actions">${actionsEgresoHTML(eg)}</div>`;
+}
+
+function cardDirectoHTML(eg){
+  const cer = estiloCereal(eg.cereal);
+  return `
+    <div class="card directo">
+      <div class="card-top">
+        <div class="card-title">
+          <span class="cliente">${eg.cliente || "Sin cupo asignado"}</span>
+          <span class="campo">Campo → ${eg.destino || "destino a definir"}</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          ${eg.cereal ? `<span class="cereal-badge" style="background:${cer.bg}; color:${cer.color};">${cer.emoji} ${eg.cereal}</span>` : ""}
+          <span class="cereal-badge directo-tag">🌾 Directo a puerto</span>
+        </div>
+      </div>
+      ${detalleDirectoHTML(eg)}
+    </div>
+  `;
+}
+
+function compactDirectoHTML(eg){
+  const cer = estiloCereal(eg.cereal);
+  const abierto = expandidosEgreso.has(eg.id);
+  const col = COLOR_POR_ETAPA_EGRESO[eg.estado];
+  return `
+    <div class="compact-row directo">
+      <div class="compact-summary" onclick="toggleExpandidoEgreso('${eg.id}')">
+        <span class="cereal-badge" style="background:${cer.bg}; color:${cer.color}; min-width:34px; text-align:center;">${cer.emoji}</span>
+        <div class="compact-main">
+          <span class="compact-cliente">${eg.cliente || "Sin cupo asignado"}</span>
+          <span class="compact-campo">Campo → ${eg.destino || "destino a definir"}</span>
+          <span class="compact-chofer">${eg.chofer}</span>
+        </div>
+        <span class="compact-etapa" style="background:${col.s}; color:${col.c}; padding:3px 8px; border-radius:5px; font-weight:600;">${EMOJI_POR_ETAPA_EGRESO[eg.estado]} ${STAGES_EGRESO[eg.estado]}</span>
+        <span class="plant-tag directo-tag">🌾 Directo a puerto</span>
+        <span class="compact-caret">${abierto ? "▲" : "▼"}</span>
+      </div>
+      ${abierto ? `<div class="compact-detalle">${detalleDirectoHTML(eg)}</div>` : ""}
+    </div>
+  `;
 }
 
 function pipelineHTML(i){
@@ -3590,7 +3714,7 @@ function cardEgresoHTML(eg){
 function toggleExpandidoEgreso(id){
   if(expandidosEgreso.has(id)) expandidosEgreso.delete(id);
   else expandidosEgreso.add(id);
-  renderEgresos();
+  repintar();
 }
 
 function compactEgresoHTML(eg){

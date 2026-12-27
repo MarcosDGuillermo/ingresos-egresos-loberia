@@ -122,7 +122,11 @@
     margin-left:auto; border-radius:999px; padding:.05em .8em; font-size:.85em; font-weight:700;
     background:var(--violet); color:#17150F;
   }
-  .purga-item .et.listo{ background:var(--green); }
+  .card .l3{ display:flex; justify-content:space-between; align-items:center; gap:.5em; }
+  .purga-et{ border-radius:4px; padding:0 .4em; font-weight:700;
+    background:var(--violet); color:#17150F; white-space:nowrap;
+  }
+  .purga-et.listo{ background:var(--green); }
   .ahora-vacia{
     flex:1; border:1px dashed var(--line); border-radius:14px; padding:.6em 1.2em;
     color:var(--ink-soft); text-align:center;
@@ -359,13 +363,16 @@ async function cargarDatos(){
 
 /* ---------- Purga en La Virgen ----------
    Los camiones que no son batea descargan un poco en La Virgen y terminan en
-   Mónaco. Mientras purgan, la app guarda "Purgando" en CantidadParcial. Quedan
-   en la franja hasta que pasan a Descargando en Mónaco (ahí van al recuadro). */
+   Mónaco. Mientras purgan, la app guarda "Purgando" en CantidadParcial y se ven
+   en la franja. No pierden el turno: siguen en Calados, con una etiqueta, hasta
+   que pasan a Descargando en Mónaco (ahí van al recuadro). */
 function estaPurgando(i){
   return i.parcial && i.cantidadParcial === "Purgando" && i.estado < 4;
 }
-function enFranjaPurga(i){
-  return estaPurgando(i) || (i.parcial && i.plantaParcial === "La Virgen" && i.estado < 3);
+function etiquetaPurga(i){
+  if(estaPurgando(i)) return `<span class="purga-et">🔄 Purgando</span>`;
+  if(i.parcial && i.plantaParcial === "La Virgen" && i.estado < 3) return `<span class="purga-et listo">🔄 Purgado</span>`;
+  return "";
 }
 
 /* ---------- Render ---------- */
@@ -396,12 +403,10 @@ function render(){
   // Esta pantalla la ven los clientes: Anunciados y Calados en orden,
   // los Finalizados de hoy, y arriba destacado el que está descargando.
   // Sin humedad ni datos internos.
-  const descargando = ing.filter(i => i.estado === 3 && !enFranjaPurga(i)).sort(ordenarIng);
+  const descargando = ing.filter(i => i.estado === 3 && !estaPurgando(i)).sort(ordenarIng);
 
   // La purga toca a las dos plantas, así que la franja no depende del filtro.
-  // Primero los que están purgando, después los que ya van a Mónaco.
-  const purga = ingresos.filter(enFranjaPurga)
-    .sort((a, b) => (estaPurgando(b) - estaPurgando(a)) || ordenarIng(a, b));
+  const purga = ingresos.filter(estaPurgando).sort(ordenarIng);
   document.getElementById("purga").hidden = purga.length === 0;
   document.getElementById("purgaN").textContent = purga.length;
   const purgaLista = document.getElementById("purgaLista");
@@ -414,9 +419,9 @@ function render(){
 
   const columnas = [
     { titulo:"🚛 Anunciados", color:"var(--steel)",
-      lista: ing.filter(i => i.estado === 0 && !enFranjaPurga(i)).sort(ordenarIng) },
+      lista: ing.filter(i => i.estado === 0).sort(ordenarIng) },
     { titulo:"🧪 Calados", color:"var(--violet)",
-      lista: ing.filter(i => i.estado === 2 && !enFranjaPurga(i)).sort(ordenarIng) },
+      lista: ing.filter(i => i.estado === 2).sort(ordenarIng) },
     // Finalizados de hoy: el último que terminó arriba
     { titulo:"✅ Finalizados hoy", color:"var(--green)", fin:true,
       lista: ing.filter(i => i.estado === 4 && esHoy(i.fechaFin || i.fecha))
@@ -461,10 +466,7 @@ function cerealChip(nombre){
 }
 
 function purgaHTML(i){
-  const cartel = estaPurgando(i)
-    ? `<span class="et">Purgando</span>`
-    : `<span class="et listo">Purgado, va a Mónaco</span>`;
-  return `<div class="purga-item"><span class="ch">${esc(i.chofer)}</span><span class="mono">${esc(i.dominio)}</span>${cartel}</div>`;
+  return `<div class="purga-item"><span class="ch">${esc(i.chofer)}</span><span class="mono">${esc(i.dominio)}</span><span class="et">Purgando</span></div>`;
 }
 
 function ahoraHTML(i){
@@ -485,7 +487,7 @@ function cardIngresoHTML(i, color, puesto, horaFija){
   return `<div class="card" style="--c:${color}">
     <div class="l1"><span class="cli">${puesto ? `<span class="num">${puesto}</span>` : ""}${esc(i.chofer)}</span><span class="hr">${hora}</span></div>
     <div class="l2">${cerealChip(i.cereal)} <span class="mono">${esc(i.dominio)}</span>${planta}</div>
-    <div class="l3">${esc(i.cliente || "—")}${i.campo ? " · " + esc(i.campo) : ""}</div>
+    <div class="l3"><span>${esc(i.cliente || "—")}${i.campo ? " · " + esc(i.campo) : ""}</span>${etiquetaPurga(i)}</div>
   </div>`;
 }
 

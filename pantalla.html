@@ -99,6 +99,30 @@
   .publi.on .publi-card{ transform:scale(1); }
   .publi-card img{ width:min(38vh, 40vw); height:auto; display:block; margin:0 auto; clip-path:inset(4% round 12px); }
   .publi-tag{ color:#B5E61D; letter-spacing:.3em; font-size:.8em; margin-bottom:.8em; font-weight:600; }
+  /* Franja compacta: camiones que purgan en La Virgen y terminan en Mónaco */
+  .purga{
+    margin:0 1.2em .8em; background:var(--panel); border:1px solid var(--line);
+    border-left:4px solid var(--violet); border-radius:12px; padding:.45em .9em;
+  }
+  .purga[hidden]{ display:none; }
+  .purga-tit{
+    color:var(--violet); font-family:'Space Grotesk', sans-serif; font-weight:700;
+    letter-spacing:.03em; margin-bottom:.15em;
+  }
+  .purga-lista{ display:grid; column-gap:2em; }
+  /* Si son muchos van en dos columnas, para que la franja no crezca tanto */
+  .purga-lista.dos{ grid-template-columns:1fr 1fr; }
+  .purga-item{
+    display:flex; align-items:center; gap:.8em; min-width:0; white-space:nowrap;
+    padding:.2em 0; border-top:1px solid var(--line);
+  }
+  .purga-item .ch{ font-weight:700; font-size:1.1em; overflow:hidden; text-overflow:ellipsis; }
+  .purga-item .mono{ color:var(--ink-soft); font-size:.9em; }
+  .purga-item .et{
+    margin-left:auto; border-radius:999px; padding:.05em .8em; font-size:.85em; font-weight:700;
+    background:var(--violet); color:#17150F;
+  }
+  .purga-item .et.listo{ background:var(--green); }
   .ahora-vacia{
     flex:1; border:1px dashed var(--line); border-radius:14px; padding:.6em 1.2em;
     color:var(--ink-soft); text-align:center;
@@ -176,6 +200,7 @@
   @media (max-width: 1000px){
     body{ overflow:auto; height:auto; }
     .cols.c3{ grid-template-columns:1fr; }
+    .purga-lista.dos{ grid-template-columns:1fr; }
     .col{ max-height:none; }
     .col-b{ overflow:visible; }
   }
@@ -198,6 +223,11 @@
 </header>
 
 <div class="ahora" id="ahora"></div>
+
+<div class="purga" id="purga" hidden>
+  <div class="purga-tit">🔄 PURGA EN LA VIRGEN (<span id="purgaN">0</span>)</div>
+  <div class="purga-lista" id="purgaLista"></div>
+</div>
 
 <main>
   <section class="bloque">
@@ -297,6 +327,9 @@ async function cargarDatos(){
       horaCalado: campo(i, "HoraCalado"),
       horaFin: campo(i, "HoraFin"),
       orden: campo(i, "Orden"),
+      parcial: verdadero(campo(i, "Parcial")),
+      plantaParcial: campo(i, "PlantaParcial"),
+      cantidadParcial: campo(i, "CantidadParcial"),
     }));
 
     // Egresos con cupo directo desde el campo que todavía no finalizaron
@@ -322,6 +355,17 @@ async function cargarDatos(){
     est.className = "estado error";
     est.textContent = "Sin conexión" + (ultimaOk ? " · último dato " + ultimaOk.toLocaleTimeString("es-AR", { hour:"2-digit", minute:"2-digit", hour12:false }) : "");
   }
+}
+
+/* ---------- Purga en La Virgen ----------
+   Los camiones que no son batea descargan un poco en La Virgen y terminan en
+   Mónaco. Mientras purgan, la app guarda "Purgando" en CantidadParcial. Quedan
+   en la franja hasta que pasan a Descargando en Mónaco (ahí van al recuadro). */
+function estaPurgando(i){
+  return i.parcial && i.cantidadParcial === "Purgando" && i.estado < 4;
+}
+function enFranjaPurga(i){
+  return estaPurgando(i) || (i.parcial && i.plantaParcial === "La Virgen" && i.estado < 3);
 }
 
 /* ---------- Render ---------- */
@@ -352,16 +396,27 @@ function render(){
   // Esta pantalla la ven los clientes: Anunciados y Calados en orden,
   // los Finalizados de hoy, y arriba destacado el que está descargando.
   // Sin humedad ni datos internos.
-  const descargando = ing.filter(i => i.estado === 3).sort(ordenarIng);
+  const descargando = ing.filter(i => i.estado === 3 && !enFranjaPurga(i)).sort(ordenarIng);
+
+  // La purga toca a las dos plantas, así que la franja no depende del filtro.
+  // Primero los que están purgando, después los que ya van a Mónaco.
+  const purga = ingresos.filter(enFranjaPurga)
+    .sort((a, b) => (estaPurgando(b) - estaPurgando(a)) || ordenarIng(a, b));
+  document.getElementById("purga").hidden = purga.length === 0;
+  document.getElementById("purgaN").textContent = purga.length;
+  const purgaLista = document.getElementById("purgaLista");
+  purgaLista.className = "purga-lista" + (purga.length > 4 ? " dos" : "");
+  purgaLista.innerHTML = purga.map(purgaHTML).join("");
+
   document.getElementById("ahora").innerHTML = descargando.length
     ? descargando.map(ahoraHTML).join("")
     : `<div class="ahora-vacia">🚚💨 Nadie descargando en este momento</div>`;
 
   const columnas = [
     { titulo:"🚛 Anunciados", color:"var(--steel)",
-      lista: ing.filter(i => i.estado === 0).sort(ordenarIng) },
+      lista: ing.filter(i => i.estado === 0 && !enFranjaPurga(i)).sort(ordenarIng) },
     { titulo:"🧪 Calados", color:"var(--violet)",
-      lista: ing.filter(i => i.estado === 2).sort(ordenarIng) },
+      lista: ing.filter(i => i.estado === 2 && !enFranjaPurga(i)).sort(ordenarIng) },
     // Finalizados de hoy: el último que terminó arriba
     { titulo:"✅ Finalizados hoy", color:"var(--green)", fin:true,
       lista: ing.filter(i => i.estado === 4 && esHoy(i.fechaFin || i.fecha))
@@ -403,6 +458,13 @@ function cerealChip(nombre){
   if(!nombre) return "";
   const c = estiloCereal(nombre);
   return `<span class="chip" style="background:${c.bg};color:${c.color}">${c.emoji} ${esc(nombre)}</span>`;
+}
+
+function purgaHTML(i){
+  const cartel = estaPurgando(i)
+    ? `<span class="et">Purgando</span>`
+    : `<span class="et listo">Purgado, va a Mónaco</span>`;
+  return `<div class="purga-item"><span class="ch">${esc(i.chofer)}</span><span class="mono">${esc(i.dominio)}</span>${cartel}</div>`;
 }
 
 function ahoraHTML(i){

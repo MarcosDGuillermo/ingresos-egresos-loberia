@@ -1650,7 +1650,8 @@ async function accionOptimista(payload, aplicarLocal, mensajeError){
 
   operacionesPendientes++;
   try{
-    await enviarAccion(payload);
+    // Puede venir una sola acción o varias, que se mandan en orden
+    for(const p of [].concat(payload)) await enviarAccion(p);
   }catch(err){
     restaurarEstado(copia);
     alert(mensajeError + ": " + err.message);
@@ -2488,15 +2489,44 @@ function compartirDesdeBusqueda(){
   compartirTransporte(nombre);
 }
 
+/* ---------- Purga en La Virgen ----------
+   En La Virgen no hay volcadora: los camiones que no son batea descargan un
+   poco ahí (purgan) y terminan en Mónaco. Usa las columnas de parcial que ya
+   existen: mientras purga, CantidadParcial dice "Purgando"; al terminar queda
+   la cantidad (o vacío). pantalla.html usa la misma marca. */
+const PLANTA_PURGA = "La Virgen";
+const PLANTA_FINAL_PURGA = "Mónaco";
+const MARCA_PURGANDO = "Purgando";
+function estaPurgando(i){
+  return i.parcial && i.cantidadParcial === MARCA_PURGANDO;
+}
+function purgaBadgeHTML(i, clase){
+  if(!i.parcial) return "";
+  return `<span class="${clase}" style="background:var(--purga-soft); color:var(--purga);">🔄 ${estaPurgando(i) ? "Purgando" : "Purgado"}</span>`;
+}
+function parcialNoteHTML(i){
+  if(!i.parcial) return "";
+  if(estaPurgando(i)) return `<div class="parcial-note">🔄 Purgando en ${i.plantaParcial}, termina en ${PLANTA_FINAL_PURGA}</div>`;
+  return `<div class="parcial-note">⇄ Descargó parcial en ${i.plantaParcial}${i.cantidadParcial ? " — " + i.cantidadParcial : ""}</div>`;
+}
+
 function actionsHTML(i){
-  let actions = `<button class="btn-ghost" onclick="togglePlanta('${i.id}')">Marcar parcial</button>`;
+  const purgando = estaPurgando(i);
+  let actions = "";
+  if(purgando){
+    actions += `<button class="btn-ghost" style="border-color:var(--purga); color:var(--purga);" onclick="terminarPurga('${i.id}')">✅ Purgó, va a ${PLANTA_FINAL_PURGA}</button>`;
+  }else if(!i.parcial && (i.estado === 2 || i.estado === 3)){
+    actions += `<button class="btn-ghost" style="border-color:var(--purga); color:var(--purga);" onclick="empezarPurga('${i.id}')">🔄 Purgar</button>`;
+  }
+  actions += `<button class="btn-ghost" onclick="togglePlanta('${i.id}')">${purgando ? "Cancelar purga" : i.parcial ? "Quitar parcial" : "Marcar parcial"}</button>`;
   if(i.estado > 0){
     actions += `<button class="btn-ghost" onclick="retroceder('${i.id}')">← Volver a ${STAGES[i.estado-1]}</button>`;
   }
-  if(i.estado < 4){
+  // Mientras purga no se puede avanzar: primero hay que tocar "Purgó"
+  if(i.estado < 4 && !purgando){
     actions += `<button class="btn-ghost advance" onclick="avanzar('${i.id}')">Avanzar a ${STAGES[i.estado+1]}</button>`;
   }
-  if(i.estado < 3){
+  if(i.estado < 3 && !purgando){
     actions += `<button class="btn-ghost" style="border-color:var(--rust); color:var(--rust);" onclick="saltarDescargando('${i.id}')">⏩ Directo a Descargando</button>`;
   }
   actions += `<button class="btn-ghost link" onclick="editarObs('${i.id}')">Editar observaciones</button>`;
@@ -2511,7 +2541,7 @@ function actionsHTML(i){
 function cardHTML(i){
   const plantClass = i.planta === "Mónaco" ? "plant-monaco" : "plant-virgen";
   const cer = estiloCereal(i.cereal);
-  const parcialNote = i.parcial ? `<div class="parcial-note">⇄ Descargó parcial en ${i.plantaParcial}${i.cantidadParcial ? " — " + i.cantidadParcial : ""}</div>` : "";
+  const parcialNote = parcialNoteHTML(i);
 
   return `
     <div class="card${i.queueNum ? " queue-draggable" : ""}"${i.queueNum ? ` draggable="true" data-id="${i.id}" ondragstart="dragStartIngreso(event,'${i.id}')" ondragend="dragEndIngreso(event)" ondragover="event.preventDefault()" ondragenter="this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="onDropQueueItem(event,'${i.id}')"` : ""}>
@@ -2525,7 +2555,7 @@ function cardHTML(i){
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
           <span class="cereal-badge" style="background:${cer.bg}; color:${cer.color};">${cer.emoji} ${i.cereal}</span>
-          ${i.parcial ? `<span class="cereal-badge" style="background:var(--purga-soft); color:var(--purga);">🔄 Purgado</span>` : ""}
+          ${purgaBadgeHTML(i, "cereal-badge")}
           ${i.sinCartaPorte ? `<span class="cereal-badge" style="background:#fff3cd; color:#8a6d00;" title="Sin carta de porte">⚠️</span>` : ""}
           <span class="plant-tag ${plantClass}">${i.planta}</span>
         </div>
@@ -2611,7 +2641,7 @@ function compactHTML(i){
         <div class="meta-item"><span class="label">ID</span><span class="value mono">${i.id}</span></div>
       </div>
       <div class="pipeline">${pipelineHTML(i)}</div>
-      ${i.parcial ? `<div class="parcial-note">⇄ Descargó parcial en ${i.plantaParcial}${i.cantidadParcial ? " — " + i.cantidadParcial : ""}</div>` : ""}
+      ${parcialNoteHTML(i)}
       ${i.obs ? `<div class="parcial-note" style="background:var(--panel-2);color:var(--ink-soft)">📝 ${i.obs}</div>` : ""}
       <div class="card-actions">${actionsHTML(i)}</div>
     </div>
@@ -2628,7 +2658,7 @@ function compactHTML(i){
           <span class="compact-chofer">${i.chofer}</span>
         </div>
         <span class="compact-etapa" style="background:${COLOR_POR_ETAPA[i.estado].s}; color:${COLOR_POR_ETAPA[i.estado].c}; padding:3px 8px; border-radius:5px; font-weight:600;">${EMOJI_POR_ETAPA[i.estado]} ${etapaActual}</span>
-        ${i.parcial ? `<span class="compact-etapa" style="background:var(--purga-soft); color:var(--purga);">🔄 Purgado</span>` : ""}
+        ${purgaBadgeHTML(i, "compact-etapa")}
         ${i.sinCartaPorte ? `<span class="compact-etapa" style="background:#fff3cd; color:#8a6d00;" title="Sin carta de porte">⚠️</span>` : ""}
         ${i.humedad ? `<span class="compact-humedad">H: ${i.humedad}%</span>` : ""}
         <span class="plant-tag ${plantClass}">${i.planta}</span>
@@ -2717,6 +2747,45 @@ async function retroceder(id){
     if(nuevoEstado < 2){ i.horaCalado = ""; i.humedad = ""; }
     if(nuevoEstado < 4){ i.horaFin = ""; i.fechaFin = ""; }
   }, "No se pudo retroceder el estado");
+}
+
+/* Empieza a purgar en La Virgen. Si ya figuraba en Descargando vuelve a
+   Calado (sin perder hora ni humedad): recién pasa a Descargando en Mónaco. */
+function empezarPurga(id){
+  const ing = ingresos.find(x=>x.id===id);
+  if(!ing || ing.parcial) return;
+
+  const acciones = [{ accion: "marcarParcial", id, plantaParcial: PLANTA_PURGA, cantidadParcial: MARCA_PURGANDO }];
+  if(ing.estado === 3) acciones.push({ accion: "retroceder", id });
+
+  accionOptimista(acciones, () => {
+    const i = ingresos.find(x=>x.id===id);
+    if(!i) return;
+    i.parcial = true;
+    i.plantaParcial = PLANTA_PURGA;
+    i.cantidadParcial = MARCA_PURGANDO;
+    if(i.estado === 3) i.estado = 2;
+  }, "No se pudo marcar la purga");
+}
+
+/* Terminó de purgar: queda "Purgado" y con planta Mónaco, donde termina. */
+function terminarPurga(id){
+  const ing = ingresos.find(x=>x.id===id);
+  if(!ing || !estaPurgando(ing)) return;
+
+  const respuesta = prompt(`¿Cuánto descargó en ${PLANTA_PURGA}? (ej: 10.000 kg) — dejalo vacío si no lo sabés:`, "");
+  if(respuesta === null) return; // canceló, sigue purgando
+  const cantidad = respuesta.trim();
+
+  const acciones = [{ accion: "marcarParcial", id, plantaParcial: PLANTA_PURGA, cantidadParcial: cantidad }];
+  if(ing.planta !== PLANTA_FINAL_PURGA) acciones.push({ accion: "editarIngreso", id, planta: PLANTA_FINAL_PURGA });
+
+  accionOptimista(acciones, () => {
+    const i = ingresos.find(x=>x.id===id);
+    if(!i) return;
+    i.cantidadParcial = cantidad;
+    i.planta = PLANTA_FINAL_PURGA;
+  }, "No se pudo terminar la purga");
 }
 
 async function togglePlanta(id){
